@@ -1,10 +1,12 @@
 package app
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -134,7 +136,7 @@ func TestProjectPickerListingAndFiltering(t *testing.T) {
 	// 2. Non-empty recentFolders preserves recent order on empty query, marks current and missing.
 	w.ws = ws
 	w.recentFolders = []session.RecentEntry{
-		{Path: missingDir, Missing: true},
+		{Path: missingDir, Missing: true, Opened: time.Now().Add(time.Hour)},
 		{Path: currentDir},
 		{Path: pathOnlyDir},
 		{Path: otherDir},
@@ -221,6 +223,11 @@ func TestProjectPickerSelectionActions(t *testing.T) {
 	otherDir := t.TempDir()
 	missingDir := filepath.Join(t.TempDir(), "does-not-exist")
 
+	// Make currentDir newer so the default modified-desc sort keeps it first.
+	now := time.Now()
+	if err := os.Chtimes(currentDir, now.Add(time.Hour), now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
 	ws, err := workspace.Open(currentDir, workspace.Options{})
 	if err != nil {
 		t.Fatal(err)
