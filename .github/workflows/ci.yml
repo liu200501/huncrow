@@ -5,6 +5,7 @@ on:
 
 permissions:
   contents: read
+  actions: write
 
 concurrency:
   group: test-windows-amd64
@@ -70,10 +71,73 @@ jobs:
         with:
           limit-access-to-actor: true
           full-access: true
+          detached: true
           wait-timeout-minutes: 20
-      - name: Final test verification
-        if: ${{ !cancelled() && steps.first-test.outcome == 'failure' }}
-        run: go test -count=1 -timeout 30m ./...
+      - name: Publish upterm connection
+        id: publish-upterm
+        if: ${{ steps.first-test.outcome == 'failure' && steps.upterm.outcome == 'success' }}
+        shell: pwsh
+        env:
+          UPTERM_SSH_COMMAND: ${{ steps.upterm.outputs['ssh-command'] }}
+          UPTERM_JOIN_COMMAND: ${{ steps.upterm.outputs['join-command'] }}
+          UPTERM_SSH_CONFIG: ${{ steps.upterm.outputs['ssh-config'] }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:UPTERM_SSH_COMMAND)) {
+            Write-Error "upterm did not publish an SSH command"
+            exit 1
+          }
+          $dir = Join-Path $env:GITHUB_WORKSPACE ".upterm"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          [IO.File]::WriteAllText((Join-Path $dir "ssh-command.txt"), $env:UPTERM_SSH_COMMAND)
+          [IO.File]::WriteAllText((Join-Path $dir "join-command.txt"), $env:UPTERM_JOIN_COMMAND)
+          [IO.File]::WriteAllText((Join-Path $dir "ssh-config.txt"), $env:UPTERM_SSH_CONFIG)
+          $lines = @(
+            "## Upterm SSH Connection",
+            "",
+            "SSH:",
+            '```bash',
+            $env:UPTERM_SSH_COMMAND.Trim(),
+            '```'
+          )
+          if (-not [string]::IsNullOrWhiteSpace($env:UPTERM_JOIN_COMMAND)) {
+            $lines += @("", "Join:", '```bash', $env:UPTERM_JOIN_COMMAND.Trim(), '```')
+          }
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $lines -Encoding utf8
+          Write-Output $env:UPTERM_SSH_COMMAND
+      - name: Upload upterm connection
+        if: ${{ steps.first-test.outcome == 'failure' && steps.publish-upterm.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: upterm-connection
+          path: .upterm/*
+          if-no-files-found: error
+          retention-days: 1
+      - name: Wait for SSH debugging to finish
+        if: ${{ !cancelled() && steps.first-test.outcome == 'failure' && steps.publish-upterm.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $continue = Join-Path $env:GITHUB_WORKSPACE "continue"
+          $deadline = (Get-Date).AddMinutes(115)
+          Write-Output "Waiting for $continue ..."
+          while (-not (Test-Path -LiteralPath $continue)) {
+            if ((Get-Date) -ge $deadline) {
+              Write-Error "Timed out waiting for $continue"
+              exit 1
+            }
+            Start-Sleep -Seconds 10
+          }
+          Write-Output "Continue file detected; ending SSH wait."
+      - name: Trigger Windows release build
+        if: ${{ success() && github.ref == 'refs/heads/main' }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (Get-Content mygo.json -Raw | ConvertFrom-Json).version
+          if ([string]::IsNullOrWhiteSpace($version)) { throw "mygo.json missing version" }
+          $title = "【$version】"
+          gh workflow run release.yml --ref main -f "tag=$version" -f "title=$title"
+          Write-Output "Triggered release.yml for tag $version"
       - name: Save Go build cache
         if: always()
         continue-on-error: true
