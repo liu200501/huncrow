@@ -178,12 +178,20 @@ type docTab struct {
 	mdAnchor           string
 	mdAnchorVer        uint64
 	mdSyncSuppress     bool
-	svg                svgPreview
-	csv                csvPreview
-	focusEditor        bool
-	findBarHandle      ui.Handle
-	findBarSeen        bool
-	findBarWasOpen     bool
+	// Live preview block editing: the source range currently open in the
+	// inline editor and its draft text.
+	liveActive     bool
+	liveStart      int
+	liveEnd        int
+	liveDraft      string
+	liveInput      ui.Handle
+	liveFocus      bool
+	svg            svgPreview
+	csv            csvPreview
+	focusEditor    bool
+	findBarHandle  ui.Handle
+	findBarSeen    bool
+	findBarWasOpen bool
 
 	// Per-tab cached document structure (Markdown headings or LSP symbols).
 	structure tabStructureState
@@ -1273,6 +1281,7 @@ func (w *Workbench) tabContextMenuEntries(id int) []menuEntry {
 		entries = append(entries,
 			menuEntry{Icon: icons.Preview, Label: locales.TabMenuPreviewMode(), Sub: []menuEntry{
 				mode(icons.Preview, locales.ActionMarkdownPreview(), mdModePreview),
+				mode(icons.LivePreview, locales.ActionMarkdownLive(), mdModeLive),
 				mode(icons.SplitEditor, locales.ActionMarkdownSplit(), mdModeSplit),
 				mode(icons.Code, locales.ActionMarkdownEdit(), mdModeEdit),
 			}},
@@ -1655,6 +1664,10 @@ func (w *Workbench) tabContents(c *ui.Context, p *theme.Palette, t *docTab, grou
 		return
 	}
 	if b.DoubleClicked() {
+		if w.set.LocalDoubleClickCloseTab && !t.sticky {
+			w.closeTabs([]int{t.id})
+			return
+		}
 		t.preview = false
 	}
 	if b.Clicked() {

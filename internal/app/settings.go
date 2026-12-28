@@ -443,6 +443,8 @@ func (w *Workbench) reloadSettingsAfter(after func()) {
 
 // applySettings makes s, which settings.json gives, the settings.
 func (w *Workbench) applySettings(s settings.Settings) {
+	// Local build: automatic updates are permanently disabled.
+	s.UpdateAutoCheck = false
 	// The service publishes the effective proxy independently of disk reads.
 	if w.opts.Proxy != nil {
 		s.Proxy = w.set.Proxy
@@ -570,7 +572,7 @@ func (w *Workbench) settingsChanged(old, s settings.Settings) {
 		w.scheduleDiscoverRepos()
 	}
 	if s.UpdateAutoCheck != old.UpdateAutoCheck && w.opts.Updates != nil {
-		w.opts.Updates.SetAutomaticChecks(s.UpdateAutoCheck)
+		w.opts.Updates.SetAutomaticChecks(false)
 	}
 	if s.AIEnabled != old.AIEnabled || !aiAgentLaunchesEqual(s.AIAgents, old.AIAgents) {
 		if !s.AIEnabled {

@@ -88,7 +88,7 @@ var fields = [...]settingField{
 	field("editor.mouseWheelZoom", func(s *Settings) *bool { return &s.EditorMouseWheelZoom }, nil),
 	field(editorFormatOnSaveKey, func(s *Settings) *bool { return &s.EditorFormatOnSave }, nil),
 	field("editor.builtinSnippets", func(s *Settings) *bool { return &s.EditorBuiltinSnippets }, nil),
-	enumField("markdown.openMode", func(s *Settings) *string { return &s.MarkdownOpenMode }, MarkdownOpenModeEdit, MarkdownOpenModePreview, MarkdownOpenModeSplit),
+	enumField("markdown.openMode", func(s *Settings) *string { return &s.MarkdownOpenMode }, MarkdownOpenModeEdit, MarkdownOpenModeSplit, MarkdownOpenModeLive, MarkdownOpenModePreview),
 	field("markdown.openOutlineByDefault", func(s *Settings) *bool { return &s.MarkdownOpenOutline }, nil),
 	enumField("markdown.previewWidthMode", func(s *Settings) *string { return &s.MarkdownPreviewWidthMode }, MarkdownPreviewWidthAuto, MarkdownPreviewWidthFull, MarkdownPreviewWidthCustom),
 	field("markdown.previewWidth", func(s *Settings) *int { return &s.MarkdownPreviewWidth }, intRange(MinMarkdownPreviewWidth, MaxMarkdownPreviewWidth)),
@@ -153,6 +153,11 @@ var fields = [...]settingField{
 	field(remoteSSHServerDownloadURLKey, func(s *Settings) *string { return &s.RemoteSSHServerDownloadURL }, validateRemoteSSHServerDownloadURL),
 	field(remoteSSHDaemonIdleTimeoutKey, func(s *Settings) *int { return &s.RemoteSSHDaemonIdleTimeout }, intRange(MinRemoteSSHDaemonIdleTimeout, MaxRemoteSSHDaemonIdleTimeout)),
 	remoteSSHHostAuthField(),
+	// Local-only changes.
+	field("local.doubleClickCloseTab", func(s *Settings) *bool { return &s.LocalDoubleClickCloseTab }, nil),
+	enumField("local.commentStyle", func(s *Settings) *string { return &s.LocalCommentStyle }, CommentStyleItalic, CommentStyleNormal),
+	enumField("local.recentProjectSortBy", func(s *Settings) *string { return &s.LocalRecentProjectSortBy }, RecentProjectSortName, RecentProjectSortModified),
+	enumField("local.recentProjectSortOrder", func(s *Settings) *string { return &s.LocalRecentProjectSortOrder }, RecentProjectSortAsc, RecentProjectSortDesc),
 }
 
 var fieldsByKey = func() map[string]settingField {

@@ -45825,3 +45825,82 @@ func ProblemsCopied() string { return In(i18n.Locale()).ProblemsCopied() }
 func (msgs Messages) ProblemsCopied() string {
 	return Catalog.Format(msgs.locale, "problemsCopied", nil)
 }
+
+func LocalGroupCount(count int) string { return In(i18n.Locale()).LocalGroupCount(count) }
+func (msgs Messages) LocalGroupCount(count int) string { return Catalog.Format(msgs.locale, "localGroupCount", map[string]any{"count": count}) }
+func SettingsCatLocal() string { return In(i18n.Locale()).SettingsCatLocal() }
+func (msgs Messages) SettingsCatLocal() string { return Catalog.Format(msgs.locale, "settingsCatLocal", nil) }
+func LocalSettingsDescription() string { return In(i18n.Locale()).LocalSettingsDescription() }
+func (msgs Messages) LocalSettingsDescription() string { return Catalog.Format(msgs.locale, "localSettingsDescription", nil) }
+func LocalKindFeature() string { return In(i18n.Locale()).LocalKindFeature() }
+func (msgs Messages) LocalKindFeature() string { return Catalog.Format(msgs.locale, "localKindFeature", nil) }
+func LocalKindChange() string { return In(i18n.Locale()).LocalKindChange() }
+func (msgs Messages) LocalKindChange() string { return Catalog.Format(msgs.locale, "localKindChange", nil) }
+func LocalGroupTabs() string { return In(i18n.Locale()).LocalGroupTabs() }
+func (msgs Messages) LocalGroupTabs() string { return Catalog.Format(msgs.locale, "localGroupTabs", nil) }
+func LocalGroupEditor() string { return In(i18n.Locale()).LocalGroupEditor() }
+func (msgs Messages) LocalGroupEditor() string { return Catalog.Format(msgs.locale, "localGroupEditor", nil) }
+func LocalGroupMarkdown() string { return In(i18n.Locale()).LocalGroupMarkdown() }
+func (msgs Messages) LocalGroupMarkdown() string { return Catalog.Format(msgs.locale, "localGroupMarkdown", nil) }
+func LocalGroupRecent() string { return In(i18n.Locale()).LocalGroupRecent() }
+func (msgs Messages) LocalGroupRecent() string { return Catalog.Format(msgs.locale, "localGroupRecent", nil) }
+func LocalGroupUpdate() string { return In(i18n.Locale()).LocalGroupUpdate() }
+func (msgs Messages) LocalGroupUpdate() string { return Catalog.Format(msgs.locale, "localGroupUpdate", nil) }
+func LocalSettingDoubleClickCloseTab() string { return In(i18n.Locale()).LocalSettingDoubleClickCloseTab() }
+func (msgs Messages) LocalSettingDoubleClickCloseTab() string { return Catalog.Format(msgs.locale, "localSettingDoubleClickCloseTab", nil) }
+func LocalSettingDoubleClickCloseTabHint() string { return In(i18n.Locale()).LocalSettingDoubleClickCloseTabHint() }
+func (msgs Messages) LocalSettingDoubleClickCloseTabHint() string { return Catalog.Format(msgs.locale, "localSettingDoubleClickCloseTabHint", nil) }
+func LocalSettingCommentStyle() string { return In(i18n.Locale()).LocalSettingCommentStyle() }
+func (msgs Messages) LocalSettingCommentStyle() string { return Catalog.Format(msgs.locale, "localSettingCommentStyle", nil) }
+func LocalSettingCommentStyleHint() string { return In(i18n.Locale()).LocalSettingCommentStyleHint() }
+func (msgs Messages) LocalSettingCommentStyleHint() string { return Catalog.Format(msgs.locale, "localSettingCommentStyleHint", nil) }
+func LocalSettingRecentSortBy() string { return In(i18n.Locale()).LocalSettingRecentSortBy() }
+func (msgs Messages) LocalSettingRecentSortBy() string { return Catalog.Format(msgs.locale, "localSettingRecentSortBy", nil) }
+func LocalSettingRecentSortByHint() string { return In(i18n.Locale()).LocalSettingRecentSortByHint() }
+func (msgs Messages) LocalSettingRecentSortByHint() string { return Catalog.Format(msgs.locale, "localSettingRecentSortByHint", nil) }
+func LocalSettingRecentSortOrder() string { return In(i18n.Locale()).LocalSettingRecentSortOrder() }
+func (msgs Messages) LocalSettingRecentSortOrder() string { return Catalog.Format(msgs.locale, "localSettingRecentSortOrder", nil) }
+func LocalSettingRecentSortOrderHint() string { return In(i18n.Locale()).LocalSettingRecentSortOrderHint() }
+func (msgs Messages) LocalSettingRecentSortOrderHint() string { return Catalog.Format(msgs.locale, "localSettingRecentSortOrderHint", nil) }
+func LocalRecentSortBy() string { return In(i18n.Locale()).LocalRecentSortBy() }
+func (msgs Messages) LocalRecentSortBy() string { return Catalog.Format(msgs.locale, "localRecentSortBy", nil) }
+func LocalRecentSortOrder() string { return In(i18n.Locale()).LocalRecentSortOrder() }
+func (msgs Messages) LocalRecentSortOrder() string { return Catalog.Format(msgs.locale, "localRecentSortOrder", nil) }
+func LocalSortByName() string { return In(i18n.Locale()).LocalSortByName() }
+func (msgs Messages) LocalSortByName() string { return Catalog.Format(msgs.locale, "localSortByName", nil) }
+func LocalSortByModified() string { return In(i18n.Locale()).LocalSortByModified() }
+func (msgs Messages) LocalSortByModified() string { return Catalog.Format(msgs.locale, "localSortByModified", nil) }
+func LocalSortAscending() string { return In(i18n.Locale()).LocalSortAscending() }
+func (msgs Messages) LocalSortAscending() string { return Catalog.Format(msgs.locale, "localSortAscending", nil) }
+func LocalSortDescending() string { return In(i18n.Locale()).LocalSortDescending() }
+func (msgs Messages) LocalSortDescending() string { return Catalog.Format(msgs.locale, "localSortDescending", nil) }
+func LocalCommentStyleItalic() string { return In(i18n.Locale()).LocalCommentStyleItalic() }
+func (msgs Messages) LocalCommentStyleItalic() string { return Catalog.Format(msgs.locale, "localCommentStyleItalic", nil) }
+func LocalCommentStyleNormal() string { return In(i18n.Locale()).LocalCommentStyleNormal() }
+func (msgs Messages) LocalCommentStyleNormal() string { return Catalog.Format(msgs.locale, "localCommentStyleNormal", nil) }
+func LocalLivePreviewTitle() string { return In(i18n.Locale()).LocalLivePreviewTitle() }
+func (msgs Messages) LocalLivePreviewTitle() string { return Catalog.Format(msgs.locale, "localLivePreviewTitle", nil) }
+func LocalLivePreviewDesc() string { return In(i18n.Locale()).LocalLivePreviewDesc() }
+func (msgs Messages) LocalLivePreviewDesc() string { return Catalog.Format(msgs.locale, "localLivePreviewDesc", nil) }
+func LocalTryIt() string { return In(i18n.Locale()).LocalTryIt() }
+func (msgs Messages) LocalTryIt() string { return Catalog.Format(msgs.locale, "localTryIt", nil) }
+func LocalLivePreviewNeedDoc() string { return In(i18n.Locale()).LocalLivePreviewNeedDoc() }
+func (msgs Messages) LocalLivePreviewNeedDoc() string { return Catalog.Format(msgs.locale, "localLivePreviewNeedDoc", nil) }
+func LocalAutoUpdateTitle() string { return In(i18n.Locale()).LocalAutoUpdateTitle() }
+func (msgs Messages) LocalAutoUpdateTitle() string { return Catalog.Format(msgs.locale, "localAutoUpdateTitle", nil) }
+func LocalAutoUpdateLocked() string { return In(i18n.Locale()).LocalAutoUpdateLocked() }
+func (msgs Messages) LocalAutoUpdateLocked() string { return Catalog.Format(msgs.locale, "localAutoUpdateLocked", nil) }
+func LocalAutoUpdateDesc() string { return In(i18n.Locale()).LocalAutoUpdateDesc() }
+func (msgs Messages) LocalAutoUpdateDesc() string { return Catalog.Format(msgs.locale, "localAutoUpdateDesc", nil) }
+func ActionMarkdownLive() string { return In(i18n.Locale()).ActionMarkdownLive() }
+func (msgs Messages) ActionMarkdownLive() string { return Catalog.Format(msgs.locale, "actionMarkdownLive", nil) }
+func CommandMarkdownLive() string { return In(i18n.Locale()).CommandMarkdownLive() }
+func (msgs Messages) CommandMarkdownLive() string { return Catalog.Format(msgs.locale, "commandMarkdownLive", nil) }
+func MarkdownLiveHint() string { return In(i18n.Locale()).MarkdownLiveHint() }
+func (msgs Messages) MarkdownLiveHint() string { return Catalog.Format(msgs.locale, "markdownLiveHint", nil) }
+func MarkdownLiveEmpty() string { return In(i18n.Locale()).MarkdownLiveEmpty() }
+func (msgs Messages) MarkdownLiveEmpty() string { return Catalog.Format(msgs.locale, "markdownLiveEmpty", nil) }
+func MarkdownLiveEditing() string { return In(i18n.Locale()).MarkdownLiveEditing() }
+func (msgs Messages) MarkdownLiveEditing() string { return Catalog.Format(msgs.locale, "markdownLiveEditing", nil) }
+func ActionDone() string { return In(i18n.Locale()).ActionDone() }
+func (msgs Messages) ActionDone() string { return Catalog.Format(msgs.locale, "actionDone", nil) }

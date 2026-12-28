@@ -1,7 +1,7 @@
 {
   "name": "Huncrow",
   "identifier": "com.huncrow.app",
-  "version": "0.15.0",
+  "version": "1.1.0",
   "icon": "resources/icon.png",
   "out": "build",
   "i18n": {
@@ -60,7 +60,7 @@
   ],
   "updates": {
     "publicKey": "va3k4k4PSlYv6FjvWuUDcK+g5tKq9c3ET3re+UJePgg=",
-    "github": "Licoy/huncrow"
+    "github": "liu200501/huncrow"
   },
   "macos": {
     "minimumSystemVersion": "13.0",

@@ -54,6 +54,8 @@ var (
 var (
 	Palette  = load("palette")
 	Keyboard = load("keyboard")
+	// LocalChanges marks the local-only settings category.
+	LocalChanges = load("wand-sparkles")
 )
 
 // Title bar.
@@ -113,6 +115,7 @@ var (
 	Translate   = load("languages")
 	FontFamily  = load("type")
 	Preview     = load("eye")
+	LivePreview = load("square-pen")
 	Code        = load("code-xml")
 	WidthAdjust = load("move-horizontal")
 	Indent      = load("list-indent-increase")

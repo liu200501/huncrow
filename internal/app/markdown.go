@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	mygomd "github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
 
@@ -24,6 +25,7 @@ type markdownMode int
 
 const (
 	mdModeEdit markdownMode = iota
+	mdModeLive
 	mdModeSplit
 	mdModePreview
 )
@@ -52,6 +54,8 @@ func defaultMarkdownOpenMode(setting string) markdownMode {
 		return mdModePreview
 	case settings.MarkdownOpenModeSplit:
 		return mdModeSplit
+	case settings.MarkdownOpenModeLive:
+		return mdModeLive
 	default:
 		return mdModeEdit
 	}
@@ -82,6 +86,8 @@ func markdownModeName(path string, mode markdownMode) string {
 	switch mode {
 	case mdModePreview:
 		return settings.MarkdownOpenModePreview
+	case mdModeLive:
+		return settings.MarkdownOpenModeLive
 	case mdModeSplit:
 		return settings.MarkdownOpenModeSplit
 	default:
@@ -105,7 +111,8 @@ func parseMarkdownModeForPath(path, name string) markdownMode {
 // ensureMarkdownSourceVisible switches t out of fullscreen preview so source
 // editing or caret positioning is visible, while keeping split preview intact.
 func ensureMarkdownSourceVisible(t *docTab) {
-	if t != nil && t.mdMode == mdModePreview {
+	if t != nil && (t.mdMode == mdModePreview || t.mdMode == mdModeLive) {
+		t.liveActive = false
 		t.mdMode = mdModeEdit
 	}
 }
@@ -236,6 +243,19 @@ func (w *Workbench) toggleMarkdownSplit(t *docTab) {
 	}
 }
 
+// toggleMarkdownLive toggles t between live preview editing and source edit.
+func (w *Workbench) toggleMarkdownLive(t *docTab) {
+	if !isPreviewTab(t) {
+		return
+	}
+	if t.mdMode == mdModeLive {
+		t.liveActive = false
+		w.setMarkdownMode(t, mdModeEdit)
+	} else {
+		w.setMarkdownMode(t, mdModeLive)
+	}
+}
+
 // toggleMarkdownPreview toggles t between fullscreen preview and source edit.
 func (w *Workbench) toggleMarkdownPreview(t *docTab) {
 	if !isPreviewTab(t) {
@@ -256,16 +276,28 @@ func (w *Workbench) markdownTheme(p *theme.Palette) *mygomd.Theme {
 	if w.set.EditorFontSize > 0 {
 		bodySize = max(theme.FontUI, w.set.EditorFontSize+1.5)
 	}
+	commentStyle := w.set.LocalCommentStyle
+	if commentStyle == "" {
+		commentStyle = settings.CommentStyleItalic
+	}
 	if w.mdThemeCached != nil && w.mdThemeDark == p.Dark && w.mdThemeFont == cf.Family &&
-		w.mdThemeSize == bodySize && w.themes.mdThemeVer == w.themes.version && w.themes.mdThemePal == *p {
+		w.mdThemeSize == bodySize && w.mdThemeComment == commentStyle &&
+		w.themes.mdThemeVer == w.themes.version && w.themes.mdThemePal == *p {
 		return w.mdThemeCached
 	}
 	w.mdThemeDark = p.Dark
 	w.mdThemeFont = cf.Family
 	w.mdThemeSize = bodySize
+	w.mdThemeComment = commentStyle
 	w.themes.mdThemeVer = w.themes.version
 	w.themes.mdThemePal = *p
-	w.mdThemeCached = theme.Markdown(p, bodySize, cf.Family)
+	th := theme.Markdown(p, bodySize, cf.Family)
+	if th.CodeColors != nil {
+		style := th.CodeColors.Tokens[editor.TokenComment]
+		style.Italic = commentStyle == settings.CommentStyleItalic
+		th.CodeColors.Tokens[editor.TokenComment] = style
+	}
+	w.mdThemeCached = th
 	return w.mdThemeCached
 }
 
@@ -341,6 +373,7 @@ func (w *Workbench) populateMarkdownOptions(
 		scope += ":" + scopeSuffix
 	}
 	opts.Code = w.mermaidCodeBlocks(p, scope)
+	opts.CodeBlock = w.deepSeekCodeBlock(p)
 	opts.HTML = func(c *ui.Context, raw string) {
 		w.renderMarkdownHTMLBlock(c, pal, tab, th, raw, align)
 	}

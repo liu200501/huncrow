@@ -11,12 +11,13 @@ import (
 // projectPickerItems builds omnibar rows for w.recentFolders (and w.recentFiles)
 // matching query, preferring matches in the name over matches in the path.
 func (w *Workbench) projectPickerItems(query string) []omniItem {
-	if len(w.recentFolders) == 0 && len(w.recentFiles) == 0 {
+	projects := w.sortedRecentProjects(w.recentFolders)
+	if len(projects) == 0 && len(w.recentFiles) == 0 {
 		return []omniItem{{title: locales.OmniNoRecentProjects(), icon: icons.Info, disabled: true}}
 	}
 	query = strings.TrimSpace(query)
-	found := make([]scoredOmniItem, 0, len(w.recentFolders)+len(w.recentFiles))
-	for i, entry := range w.recentFolders {
+	found := make([]scoredOmniItem, 0, len(projects)+len(w.recentFiles))
+	for i, entry := range projects {
 		title, _, displayPath, isWS := recentEntryDisplay(entry, w.opts.HomeDir)
 		hl, score, ok := fuzzy(query, title)
 		nameMatch := ok
@@ -76,7 +77,7 @@ func (w *Workbench) projectPickerItems(query string) []omniItem {
 			score:     score,
 		})
 	}
-	found = append(found, w.matchedRecentFileItems(query, len(w.recentFolders))...)
+	found = append(found, w.matchedRecentFileItems(query, len(projects))...)
 	if len(found) == 0 {
 		return []omniItem{{title: locales.OmniNoProjects(), icon: icons.Info, disabled: true}}
 	}

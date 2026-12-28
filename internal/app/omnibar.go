@@ -476,6 +476,7 @@ func (w *Workbench) omniCommands() []omniCommand {
 		tab := t
 		cmds = append(cmds,
 			omniCommand{name: locales.CommandMarkdownPreview(), run: func() { w.setMarkdownMode(tab, mdModePreview) }},
+			omniCommand{name: locales.CommandMarkdownLive(), run: func() { w.setMarkdownMode(tab, mdModeLive) }},
 			omniCommand{name: locales.CommandMarkdownSplit(), run: func() { w.setMarkdownMode(tab, mdModeSplit) }},
 			omniCommand{name: locales.CommandMarkdownEdit(), run: func() { w.setMarkdownMode(tab, mdModeEdit) }},
 			omniCommand{name: locales.CommandMarkdownWidthAuto(), run: func() { w.setMarkdownPreviewWidthMode(settings.MarkdownPreviewWidthAuto) }},

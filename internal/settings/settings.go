@@ -90,8 +90,20 @@ const (
 // Markdown default open modes.
 const (
 	MarkdownOpenModeEdit    = "edit"
-	MarkdownOpenModePreview = "preview"
 	MarkdownOpenModeSplit   = "split"
+	MarkdownOpenModeLive    = "live"
+	MarkdownOpenModePreview = "preview"
+)
+
+// Local-only editor and workbench preferences.
+const (
+	CommentStyleItalic = "italic"
+	CommentStyleNormal = "normal"
+
+	RecentProjectSortName     = "name"
+	RecentProjectSortModified = "modified"
+	RecentProjectSortAsc      = "asc"
+	RecentProjectSortDesc     = "desc"
 )
 
 // Markdown fullscreen preview width modes.
@@ -239,6 +251,12 @@ type Settings struct {
 	BackgroundTranslucent    bool // Shows the system's blurred material behind the window.
 	BackgroundChromeOpacity  int
 	BackgroundContentOpacity int
+
+	// Local-only changes kept apart from upstream settings.
+	LocalDoubleClickCloseTab    bool
+	LocalCommentStyle           string
+	LocalRecentProjectSortBy    string
+	LocalRecentProjectSortOrder string
 }
 
 // Defaults returns a fresh snapshot with the application's default settings.
@@ -294,7 +312,7 @@ func Defaults() Settings {
 		LSPEnabled:               true,
 		AIEnabled:                true,
 		AIAgents:                 map[string]AIAgent{},
-		UpdateAutoCheck:          true,
+		UpdateAutoCheck:          false,
 		UpdateCheckInterval:      defaultUpdateCheckInterval,
 
 		GitRepositoryScanMaxDepth: 1,
@@ -322,6 +340,11 @@ func Defaults() Settings {
 		BackgroundFit:            BackgroundFitCover,
 		BackgroundChromeOpacity:  DefaultBackgroundChromeOpacity,
 		BackgroundContentOpacity: DefaultBackgroundContentOpacity,
+
+		LocalDoubleClickCloseTab:    true,
+		LocalCommentStyle:           CommentStyleItalic,
+		LocalRecentProjectSortBy:    RecentProjectSortModified,
+		LocalRecentProjectSortOrder: RecentProjectSortDesc,
 	}
 }
 
@@ -411,6 +434,9 @@ func Load(path string) (Settings, []Warning, error) {
 		}
 		warnings = append(warnings, Warning{prop.key, sourceLine(data, prop.start), message})
 	}
+	// Local builds never auto-update: importing another config, restoring a
+	// backup or syncing upstream must not turn automatic checks back on.
+	settings.UpdateAutoCheck = false
 	return settings, warnings, nil
 }
 

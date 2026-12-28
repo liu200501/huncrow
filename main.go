@@ -524,7 +524,7 @@ func newAppUpdates(appStateDir string, s settings.Settings, h nativeUpdaterHooks
 	skipped := h.skippedVersion
 	svc := appupdate.NewService(appupdate.ServiceOptions{
 		Enabled:          enabled,
-		AutomaticChecks:  s.UpdateAutoCheck,
+		AutomaticChecks:  false, // Local build: automatic updates are permanently disabled.
 		Interval:         s.UpdateInterval(),
 		StartupDelay:     h.startupDelay,
 		StatePath:        checkStatePath,
@@ -724,7 +724,7 @@ func (u *appUpdates) Start()                     { u.svc.Start() }
 func (u *appUpdates) Check()                     { u.svc.Check() }
 func (u *appUpdates) Available() string          { return u.svc.Available() }
 func (u *appUpdates) LastCheck() time.Time       { return u.svc.LastCheck() }
-func (u *appUpdates) SetAutomaticChecks(on bool) { u.svc.SetAutomaticChecks(on) }
+func (u *appUpdates) SetAutomaticChecks(on bool) { u.svc.SetAutomaticChecks(false) }
 func (u *appUpdates) OnChange(fn func()) func()  { return u.svc.OnChange(fn) }
 
 func (u *appUpdates) Close() {

@@ -9,8 +9,8 @@ import (
 
 func TestUpdateDefaults(t *testing.T) {
 	defaults := Defaults()
-	if !defaults.UpdateAutoCheck || defaults.UpdateCheckInterval != "6h" {
-		t.Fatalf("update defaults = (%v, %q), want (true, \"6h\")", defaults.UpdateAutoCheck, defaults.UpdateCheckInterval)
+	if defaults.UpdateAutoCheck || defaults.UpdateCheckInterval != "6h" {
+		t.Fatalf("update defaults = (%v, %q), want (false, \"6h\")", defaults.UpdateAutoCheck, defaults.UpdateCheckInterval)
 	}
 }
 
@@ -57,7 +57,6 @@ func TestSaveUpdateSettingsRoundTrip(t *testing.T) {
 	settings.UpdateCheckInterval = "168h"
 	saveAndCheck(t, path, settings, `{
   "workbench.theme": "dark", // keep theme
-  "update.autoCheck": false,
   "update.checkInterval": "168h",
 }
 `)

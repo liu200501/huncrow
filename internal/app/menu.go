@@ -193,7 +193,8 @@ func (w *Workbench) nativeAppMenuItems() []*mygo.MenuItem {
 
 func (w *Workbench) nativeRecentMenuItems() []*mygo.MenuItem {
 	var recentItems []*mygo.MenuItem
-	hasFolders := len(w.recentFolders) > 0
+	folders := w.sortedRecentProjects(w.recentFolders)
+	hasFolders := len(folders) > 0
 	hasFiles := len(w.recentFiles) > 0
 	if !hasFolders && !hasFiles {
 		recentItems = []*mygo.MenuItem{
@@ -204,8 +205,8 @@ func (w *Workbench) nativeRecentMenuItems() []*mygo.MenuItem {
 			if hasFiles {
 				recentItems = append(recentItems, &mygo.MenuItem{Label: locales.MenuRecentFolders(), Disabled: true})
 			}
-			limit := min(len(w.recentFolders), recentMenuMax)
-			for _, entry := range w.recentFolders[:limit] {
+			limit := min(len(folders), recentMenuMax)
+			for _, entry := range folders[:limit] {
 				e := entry
 				title, _, tip, _ := recentEntryDisplay(e, w.opts.HomeDir)
 				subtitle := strings.ReplaceAll(tip, "\n", ", ")
@@ -837,7 +838,8 @@ func (w *Workbench) titleBarHamburgerEntries() []menuEntry {
 
 func (w *Workbench) appRecentMenuEntries() []menuEntry {
 	var recent []menuEntry
-	hasFolders := len(w.recentFolders) > 0
+	folders := w.sortedRecentProjects(w.recentFolders)
+	hasFolders := len(folders) > 0
 	hasFiles := len(w.recentFiles) > 0
 	if !hasFolders && !hasFiles {
 		recent = []menuEntry{{Label: locales.MenuNoRecent(), Disabled: true}}
@@ -846,8 +848,8 @@ func (w *Workbench) appRecentMenuEntries() []menuEntry {
 			if hasFiles {
 				recent = append(recent, menuEntry{Header: true, Label: locales.MenuRecentFolders()})
 			}
-			limit := min(len(w.recentFolders), recentMenuMax)
-			for _, entry := range w.recentFolders[:limit] {
+			limit := min(len(folders), recentMenuMax)
+			for _, entry := range folders[:limit] {
 				e := entry
 				title, _, tip, isWS := recentEntryDisplay(e, w.opts.HomeDir)
 				icon := icons.Project

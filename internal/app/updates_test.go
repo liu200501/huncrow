@@ -132,8 +132,11 @@ func TestSettingsSyncAutomaticUpdates(t *testing.T) {
 	reloaded := w.set
 	reloaded.UpdateAutoCheck = true
 	w.applySettings(reloaded)
-	if want := []bool{false, true}; !slices.Equal(u.autoCheck, want) {
-		t.Fatalf("SetAutomaticChecks calls = %v, want %v", u.autoCheck, want)
+	if w.set.UpdateAutoCheck {
+		t.Fatal("automatic updates must stay off permanently")
+	}
+	if slices.Contains(u.autoCheck, true) {
+		t.Fatalf("SetAutomaticChecks was called with true: %v", u.autoCheck)
 	}
 }
 

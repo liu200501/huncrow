@@ -958,6 +958,14 @@ func (w *Workbench) editorAreaFor(c *ui.Context, p *theme.Palette, gi int) {
 			t.mdMode = mdModeEdit
 		}
 		switch t.mdMode {
+		case mdModeLive:
+			t.focusEditor = false
+			t.findBarWasOpen = false
+			if isMarkdownTab(t) {
+				w.markdownLivePane(c, p, t)
+			} else {
+				w.codeEditorView(c, p, t, "editor-"+strconv.Itoa(t.id))
+			}
 		case mdModeSplit:
 			if isSVGTab(t) {
 				w.svgSplitView(c, p, t)
@@ -989,7 +997,7 @@ func (w *Workbench) editorAreaFor(c *ui.Context, p *theme.Palette, gi int) {
 		}
 		w.syncTabDocument(t)
 		w.syncSemanticTokens(t)
-		if t.hasScroll && t.mdMode != mdModePreview {
+		if t.hasScroll && t.mdMode != mdModePreview && t.mdMode != mdModeLive {
 			t.st.SetScrollY(float64(t.goScroll))
 			t.hasScroll, t.goScroll = false, 0
 		}
@@ -1226,6 +1234,11 @@ func (w *Workbench) pathBarFor(c *ui.Context, p *theme.Palette, gi int) {
 				w.setActiveGroup(gi)
 				w.toggleMarkdownSplit(tab)
 			})
+			IconButton{Icon: icons.LivePreview, Label: locales.ActionMarkdownLive(), On: tab.mdMode == mdModeLive}.
+				Build(c.Key("md-live-btn-" + gs)).OnClick(func() {
+				w.setActiveGroup(gi)
+				w.toggleMarkdownLive(tab)
+			})
 			previewIcon, previewLabel := icons.Preview, locales.ActionMarkdownPreview()
 			if tab.mdMode == mdModePreview {
 				previewIcon, previewLabel = icons.Code, locales.ActionMarkdownEdit()
@@ -1258,7 +1271,7 @@ func (w *Workbench) pathBarFor(c *ui.Context, p *theme.Palette, gi int) {
 			})
 			separator(c, p)
 		}
-		editorVisible := text && t.mdMode != mdModePreview
+		editorVisible := text && t.mdMode != mdModePreview && t.mdMode != mdModeLive
 		IconButton{Icon: icons.Search, Label: locales.ActionFind(), Keys: w.shortcut("editor.find"), Disabled: !editorVisible}.
 			Build(c.Key("editor-find-" + gs)).OnClick(func() {
 			w.setActiveGroup(gi)

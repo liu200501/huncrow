@@ -308,18 +308,19 @@ type Workbench struct {
 	minimapPreviewSt *editor.State
 
 	// Markdown split preview ratio, width popover state, and cached theme.
-	mdSplitPct    float32
-	mdWidthPop    [2]mdWidthPopoverState
-	mdWidthVer    uint64
-	mdThemeDark   bool
-	mdThemeFont   string
-	mdThemeSize   float32
-	mdThemeCached *mygomd.Theme
-	mdMermaid     mermaidState
-	mdImages      markdownImageStore
-	mdImageVer    uint64
-	mdHTMLCache   mdHTMLParseCache
-	mdLightbox    *markdownLightboxState
+	mdSplitPct     float32
+	mdWidthPop     [2]mdWidthPopoverState
+	mdWidthVer     uint64
+	mdThemeDark    bool
+	mdThemeFont    string
+	mdThemeSize    float32
+	mdThemeComment string
+	mdThemeCached  *mygomd.Theme
+	mdMermaid      mermaidState
+	mdImages       markdownImageStore
+	mdImageVer     uint64
+	mdHTMLCache    mdHTMLParseCache
+	mdLightbox     *markdownLightboxState
 
 	// Status bar language picker search query.
 	statusLangSearch string

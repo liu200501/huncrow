@@ -11,13 +11,14 @@ import (
 )
 
 func TestUpdateSettingsCategory(t *testing.T) {
-	for _, key := range []string{"update.autoCheck", "update.checkInterval"} {
-		if got := categoryOf(key); got != catUpdate {
-			t.Errorf("categoryOf(%q) = %v, want %v", key, got, catUpdate)
-		}
+	if got := categoryOf("update.autoCheck"); got != catLocal {
+		t.Errorf("categoryOf(update.autoCheck) = %v, want %v", got, catLocal)
 	}
-	if catUpdate != catKeys+1 || catAbout != catUpdate+1 || catCount != catAbout+1 {
-		t.Errorf("settings category order: keys=%d, updates=%d, about=%d, count=%d", catKeys, catUpdate, catAbout, catCount)
+	if got := categoryOf("update.checkInterval"); got != catUpdate {
+		t.Errorf("categoryOf(update.checkInterval) = %v, want %v", got, catUpdate)
+	}
+	if catUpdate != catKeys+1 || catAbout != catUpdate+1 || catLocal != catAbout+1 || catCount != catLocal+1 {
+		t.Errorf("settings category order: keys=%d, updates=%d, about=%d, local=%d, count=%d", catKeys, catUpdate, catAbout, catLocal, catCount)
 	}
 }
 
@@ -37,17 +38,8 @@ func TestUpdateSettingsControls(t *testing.T) {
 	}
 
 	interval := locales.SettingUpdateCheckInterval()
-	if a, ok := tt.AccessByRole(ui.RolePopUpButton, interval); !ok || a.Disabled {
-		t.Fatal("interval select is unavailable with automatic checks on")
-	}
-	autoCheck, ok := tt.AccessByRole(ui.RoleSwitch, locales.SettingUpdateAutoCheck())
-	if !ok || !autoCheck.Checked {
-		t.Fatal("automatic checks switch is missing or off")
-	}
-	b := autoCheck.Bounds
-	tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
 	if a, ok := tt.AccessByRole(ui.RolePopUpButton, interval); !ok || !a.Disabled {
-		t.Error("interval select should be disabled with automatic checks off")
+		t.Fatal("interval select should be disabled with automatic checks permanently off")
 	}
 	if err := tt.Click(locales.SettingsUpdateCheckNow()); err != nil {
 		t.Fatal(err)
@@ -55,8 +47,16 @@ func TestUpdateSettingsControls(t *testing.T) {
 	if u.checks != 1 {
 		t.Errorf("manual checks = %d, want 1", u.checks)
 	}
+	w.page.cat = catLocal
+	tt.Frame()
+	autoCheck, ok := tt.AccessByRole(ui.RoleSwitch, locales.SettingUpdateAutoCheck())
+	if !ok || autoCheck.Checked || !autoCheck.Disabled {
+		t.Fatal("automatic checks switch should be locked off in Local Changes")
+	}
 
 	w.watchUpdates(tt.Frame)
+	w.page.cat = catUpdate
+	tt.Frame()
 	u.lastCheck = time.Now().AddDate(0, -2, 0)
 	u.version = "2.3.4"
 	u.change()

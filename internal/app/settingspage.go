@@ -52,6 +52,7 @@ const (
 	catKeys
 	catUpdate
 	catAbout
+	catLocal
 	catCount
 )
 
@@ -64,6 +65,8 @@ func categoryOf(key string) settingsCategory {
 		return catProxy
 	case "workbench.locale", "workbench.leftPanelStartup", "workbench.recentProjectWindow":
 		return catGeneral
+	case "update.autoCheck":
+		return catLocal
 	}
 	switch strings.SplitN(key, ".", 2)[0] {
 	case "workbench":
@@ -86,6 +89,8 @@ func categoryOf(key string) settingsCategory {
 		return catAI
 	case "update":
 		return catUpdate
+	case "local":
+		return catLocal
 	}
 	return catGeneral
 }
@@ -118,6 +123,8 @@ func categoryName(cat settingsCategory) string {
 		return locales.SettingsCatUpdate()
 	case catAbout:
 		return locales.SettingsCatAbout()
+	case catLocal:
+		return locales.SettingsCatLocal()
 	}
 	return locales.SettingsCatGeneral()
 }
@@ -152,6 +159,8 @@ func categoryIcon(cat settingsCategory) *ui.SVG {
 		return icons.Update
 	case catAbout:
 		return icons.Info
+	case catLocal:
+		return icons.LocalChanges
 	}
 	return icons.Settings
 }
@@ -257,6 +266,11 @@ var settingTexts = map[string][2]func() string{
 	"remote.ssh.serverDownloadURL": {locales.SettingRemoteSSHServerDownloadURL, locales.SettingRemoteSSHServerDownloadURLHint},
 	"remote.ssh.daemonIdleTimeout": {locales.SettingRemoteSSHDaemonIdleTimeout, locales.SettingRemoteSSHDaemonIdleTimeoutHint},
 	"remote.ssh.hostAuth":          {locales.SettingRemoteSSHHostAuth, locales.SettingRemoteSSHHostAuthHint},
+
+	"local.doubleClickCloseTab":    {locales.LocalSettingDoubleClickCloseTab, locales.LocalSettingDoubleClickCloseTabHint},
+	"local.commentStyle":           {locales.LocalSettingCommentStyle, locales.LocalSettingCommentStyleHint},
+	"local.recentProjectSortBy":    {locales.LocalSettingRecentSortBy, locales.LocalSettingRecentSortByHint},
+	"local.recentProjectSortOrder": {locales.LocalSettingRecentSortOrder, locales.LocalSettingRecentSortOrderHint},
 }
 
 func settingName(key string) string {
@@ -342,10 +356,24 @@ func enumLabel(key, value string) string {
 		return locales.SettingEditorCursorUnderline()
 	case "markdown.openMode=edit":
 		return locales.ActionMarkdownEdit()
+	case "markdown.openMode=live":
+		return locales.ActionMarkdownLive()
 	case "markdown.openMode=preview":
 		return locales.ActionMarkdownPreview()
 	case "markdown.openMode=split":
 		return locales.ActionMarkdownSplit()
+	case "local.commentStyle=" + settings.CommentStyleItalic:
+		return locales.LocalCommentStyleItalic()
+	case "local.commentStyle=" + settings.CommentStyleNormal:
+		return locales.LocalCommentStyleNormal()
+	case "local.recentProjectSortBy=" + settings.RecentProjectSortName:
+		return locales.LocalSortByName()
+	case "local.recentProjectSortBy=" + settings.RecentProjectSortModified:
+		return locales.LocalSortByModified()
+	case "local.recentProjectSortOrder=" + settings.RecentProjectSortAsc:
+		return locales.LocalSortAscending()
+	case "local.recentProjectSortOrder=" + settings.RecentProjectSortDesc:
+		return locales.LocalSortDescending()
 	case "markdown.previewWidthMode=auto":
 		return locales.SettingMarkdownWidthAuto()
 	case "markdown.previewWidthMode=full":
@@ -593,6 +621,14 @@ func (w *Workbench) settingsContent(c *ui.Context, p *theme.Palette) {
 	renderedAICommit := false
 	for cat := range catCount {
 		if filter == "" && cat != pg.cat {
+			continue
+		}
+		if cat == catLocal {
+			if filter != "" || pg.cat == catLocal {
+				if w.localChangesSettings(c, p, matches) {
+					found = true
+				}
+			}
 			continue
 		}
 		var keys []settings.KeyInfo
@@ -1477,6 +1513,8 @@ func boolSetting(s *settings.Settings, key string) *bool {
 		return &s.AIIncludeEditorContext
 	case "update.autoCheck":
 		return &s.UpdateAutoCheck
+	case "local.doubleClickCloseTab":
+		return &s.LocalDoubleClickCloseTab
 	}
 	return nil
 }
@@ -1537,6 +1575,12 @@ func stringSetting(s *settings.Settings, key string) *string {
 		return &s.RemoteSSHServerInstallMode
 	case "remote.ssh.serverDownloadURL":
 		return &s.RemoteSSHServerDownloadURL
+	case "local.commentStyle":
+		return &s.LocalCommentStyle
+	case "local.recentProjectSortBy":
+		return &s.LocalRecentProjectSortBy
+	case "local.recentProjectSortOrder":
+		return &s.LocalRecentProjectSortOrder
 	}
 	return nil
 }

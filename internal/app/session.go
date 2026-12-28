@@ -739,6 +739,7 @@ func (w *Workbench) toggleProjects() {
 // recentProjects renders the recent projects and recent files list on the
 // Welcome page with a compact segmented switcher.
 func (w *Workbench) recentProjects(c *ui.Context, p *theme.Palette) {
+	projects := w.sortedRecentProjects(w.recentFolders)
 	ui.Column(c).FillWidth().MaxWidth(theme.WelcomeWidth).Gap(theme.Space6).Margin(theme.Space20, 0, 0, 0).AlignItems(ui.Stretch).
 		Children(func() {
 			ui.Row(c).Gap(theme.Space8).Children(func() {
@@ -755,11 +756,16 @@ func (w *Workbench) recentProjects(c *ui.Context, p *theme.Palette) {
 						IconButton{Icon: icons.Delete, Label: locales.ActionClearRecent()}.
 							Build(c.Key("welcome-clear-recent-files")).OnClick(w.clearRecentFiles)
 					}
-				} else if len(w.recentFolders) > 0 {
+				} else if len(projects) > 0 {
 					IconButton{Icon: icons.Delete, Label: locales.ActionClearRecent()}.
 						Build(c.Key("welcome-clear-recent")).OnClick(w.clearRecent)
 				}
 			})
+			if w.welcomeRecentTab != 1 && len(projects) > 1 {
+				ui.Row(c).Gap(theme.Space6).AlignItems(ui.Center).Children(func() {
+					w.recentSortControls(c, p)
+				})
+			}
 			if w.welcomeRecentTab == 1 {
 				if len(w.recentFiles) == 0 {
 					ui.Text(c, locales.WelcomeRecentFilesEmpty()).FontSize(theme.FontSmall).TextColor(p.Text3)
@@ -773,14 +779,14 @@ func (w *Workbench) recentProjects(c *ui.Context, p *theme.Palette) {
 				})
 				return
 			}
-			if len(w.recentFolders) == 0 {
+			if len(projects) == 0 {
 				ui.Text(c, locales.WelcomeRecentEmpty()).FontSize(theme.FontSmall).TextColor(p.Text3)
 				return
 			}
-			limit := min(len(w.recentFolders), theme.RecentListMax)
+			limit := min(len(projects), theme.RecentListMax)
 			ui.Column(c).Gap(theme.Space2).AlignItems(ui.Stretch).Children(func() {
 				for i := range limit {
-					w.recentProjectRow(c.Key("welcome-recent-"+strconv.Itoa(i)), p, w.recentFolders[i], false)
+					w.recentProjectRow(c.Key("welcome-recent-"+strconv.Itoa(i)), p, projects[i], false)
 				}
 			})
 		})
@@ -808,7 +814,11 @@ func (w *Workbench) recentProjectRow(c *ui.Context, p *theme.Palette, e session.
 		iconColor := p.Text3
 		nameColor := p.Text
 		pr := &w.projects
-		selected := inPopover && pr.selected >= 0 && pr.selected < len(w.recentFolders) && w.recentFolders[pr.selected].Path == e.Path
+		selected := false
+		if inPopover && pr.selected >= 0 {
+			ordered := w.sortedRecentProjects(w.recentFolders)
+			selected = pr.selected < len(ordered) && ordered[pr.selected].Path == e.Path
+		}
 		if current || selected {
 			iconColor = p.AccentText
 		}
@@ -945,6 +955,7 @@ func (w *Workbench) openRecentInNewWindow(e session.RecentEntry) {
 }
 
 func (w *Workbench) projectRecentList(c *ui.Context, p *theme.Palette, entries []session.RecentEntry) {
+	entries = w.sortedRecentProjects(entries)
 	pr := &w.projects
 	pr.list.Key = func(i int) any { return entries[i].Path }
 	pr.list.Selected = &pr.selected
@@ -1003,6 +1014,11 @@ func (w *Workbench) projectPanel(c *ui.Context, p *theme.Palette, entry ui.Eleme
 						Build(c.Key("project-clear-recent")).OnClick(w.clearRecent)
 				}
 			})
+			if len(w.recentFolders) > 1 {
+				ui.Row(c).Padding(0, theme.Space12, theme.Space4, theme.Space12).Gap(theme.Space6).Children(func() {
+					w.recentSortControls(c, p)
+				})
+			}
 			if len(w.recentFolders) == 0 {
 				ui.Text(c, locales.WelcomeRecentEmpty()).FontSize(theme.FontSmall).TextColor(p.Text3).
 					Padding(theme.Space6, theme.Space12, theme.Space10, theme.Space12)

@@ -193,14 +193,29 @@ func TestNewAppUpdatesLifecycleAndExternalSync(t *testing.T) {
 	u.Start()
 	select {
 	case got := <-changed:
+		t.Fatalf("automatic startup check must stay disabled, got %q", got)
+	case <-time.After(300 * time.Millisecond):
+	}
+	u.SetAutomaticChecks(true)
+	time.Sleep(150 * time.Millisecond)
+	if backgroundChecks.Load() != 0 || manualChecks.Load() != 0 {
+		t.Fatalf("checks: background=%d manual=%d, want 0/0", backgroundChecks.Load(), manualChecks.Load())
+	}
+
+	// Simulate the native updater plugin reporting a version from an
+	// explicit manual check.
+	mu.Lock()
+	pluginAvail = "0.5.0"
+	pluginLast = time.Now()
+	mu.Unlock()
+	pluginOnChange()
+	select {
+	case got := <-changed:
 		if got != "0.5.0" {
-			t.Fatalf("startup available = %q, want 0.5.0", got)
+			t.Fatalf("external available = %q, want 0.5.0", got)
 		}
 	case <-time.After(3 * time.Second):
-		t.Fatal("startup check did not deliver update availability")
-	}
-	if backgroundChecks.Load() != 1 || manualChecks.Load() != 0 {
-		t.Fatalf("checks: background=%d manual=%d", backgroundChecks.Load(), manualChecks.Load())
+		t.Fatal("external change did not deliver update availability")
 	}
 
 	// Simulate user skipping 0.5.0 in the native updater window.

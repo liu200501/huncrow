@@ -20,6 +20,7 @@ import (
 	"github.com/Licoy/huncrow/internal/document"
 	"github.com/Licoy/huncrow/internal/icons"
 	"github.com/Licoy/huncrow/internal/netproxy"
+	"github.com/Licoy/huncrow/internal/settings"
 	"github.com/Licoy/huncrow/internal/theme"
 	"github.com/Licoy/huncrow/locales"
 )
@@ -72,12 +73,13 @@ type themeState struct {
 	cachedPalette  theme.Palette
 
 	// Cached widget themes keyed by palette value for pointer stability on idle frames.
-	cachedEditorPal   theme.Palette
-	cachedEditor      [3]*editor.Theme
-	cachedDiff        [3]*editor.Theme
-	cachedTerminalPal theme.Palette
-	cachedTerminal    *terminal.Theme
-	syncedTermVer     uint64
+	cachedEditorPal     theme.Palette
+	cachedEditorComment string
+	cachedEditor        [3]*editor.Theme
+	cachedDiff          [3]*editor.Theme
+	cachedTerminalPal   theme.Palette
+	cachedTerminal      *terminal.Theme
+	syncedTermVer       uint64
 
 	// Markdown cache validation state.
 	mdThemeVer uint64
@@ -359,8 +361,13 @@ func (w *Workbench) editorThemeForMode(p *theme.Palette, mode theme.UnnecessaryT
 	if p == nil {
 		p = w.currentPalette()
 	}
-	if w.themes.cachedEditorPal != *p {
+	commentStyle := w.set.LocalCommentStyle
+	if commentStyle == "" {
+		commentStyle = settings.CommentStyleItalic
+	}
+	if w.themes.cachedEditorPal != *p || w.themes.cachedEditorComment != commentStyle {
 		w.themes.cachedEditorPal = *p
+		w.themes.cachedEditorComment = commentStyle
 		w.themes.cachedEditor = [3]*editor.Theme{}
 		w.themes.cachedDiff = [3]*editor.Theme{}
 	}
@@ -368,7 +375,12 @@ func (w *Workbench) editorThemeForMode(p *theme.Palette, mode theme.UnnecessaryT
 		mode = theme.UnnecessaryTokensNone
 	}
 	if w.themes.cachedEditor[mode] == nil {
-		w.themes.cachedEditor[mode] = theme.EditorWithUnnecessary(p, mode)
+		t := theme.EditorWithUnnecessary(p, mode)
+		if style := t.Tokens[editor.TokenComment]; style.Italic != (commentStyle == settings.CommentStyleItalic) {
+			style.Italic = commentStyle == settings.CommentStyleItalic
+			t.Tokens[editor.TokenComment] = style
+		}
+		w.themes.cachedEditor[mode] = t
 	}
 	return w.themes.cachedEditor[mode]
 }

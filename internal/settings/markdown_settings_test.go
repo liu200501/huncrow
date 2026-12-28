@@ -7,7 +7,7 @@ import (
 )
 
 func TestLoadMarkdownSettingsValid(t *testing.T) {
-	for _, mode := range []string{MarkdownOpenModeEdit, MarkdownOpenModePreview, MarkdownOpenModeSplit} {
+	for _, mode := range []string{MarkdownOpenModeEdit, MarkdownOpenModeSplit, MarkdownOpenModeLive, MarkdownOpenModePreview} {
 		t.Run("openMode/"+mode, func(t *testing.T) {
 			source := fmt.Sprintf(`{"markdown.openMode": %q}`, mode)
 			want := Defaults()
