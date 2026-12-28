@@ -112,8 +112,8 @@ func parseMarkdownModeForPath(path, name string) markdownMode {
 // editing or caret positioning is visible, while keeping split preview intact.
 func ensureMarkdownSourceVisible(t *docTab) {
 	if t != nil && (t.mdMode == mdModePreview || t.mdMode == mdModeLive) {
-		t.liveActive = false
-		t.livePending = livePendingEdit{}
+		t.liveRich = liveRichState{}
+		t.liveFocus = false
 		t.mdMode = mdModeEdit
 	}
 }
@@ -225,11 +225,11 @@ func (w *Workbench) setMarkdownMode(t *docTab, mode markdownMode) {
 		return
 	}
 	if t.mdMode != mode {
-		if t.liveActive {
+		if t.mdMode == mdModeLive {
 			w.syncLiveDraft(t)
+			t.liveRich = liveRichState{}
+			t.liveFocus = false
 		}
-		t.liveActive = false
-		t.livePending = livePendingEdit{}
 		t.mdMode = mode
 		t.mdSyncInit = false
 		t.mdSyncSuppress = false
@@ -255,11 +255,9 @@ func (w *Workbench) toggleMarkdownLive(t *docTab) {
 		return
 	}
 	if t.mdMode == mdModeLive {
-		if t.liveActive {
-			w.syncLiveDraft(t)
-		}
-		t.liveActive = false
-		t.livePending = livePendingEdit{}
+		w.syncLiveDraft(t)
+		t.liveRich = liveRichState{}
+		t.liveFocus = false
 		w.setMarkdownMode(t, mdModeEdit)
 	} else {
 		w.setMarkdownMode(t, mdModeLive)

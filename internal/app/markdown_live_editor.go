@@ -15,14 +15,35 @@ type liveLineGeom struct {
 	x, y     float32
 	w, h     float32
 	size     float32
-	taskRect ui.Rect
 	kind     liveLineKind
+	block    liveBlockKind
+	taskRect ui.Rect
+}
+
+// liveCodeCard groups the consecutive lines of one fenced code block into a
+// single DeepSeek-style card, carrying the hit rect of its copy button.
+type liveCodeCard struct {
+	rect     ui.Rect
+	copyRect ui.Rect
+	code     string
+	lang     string
+	first    int
+	last     int
 }
 
 type liveGeom struct {
-	lines  []liveLineGeom
-	width  float32
-	height float32
+	lines     []liveLineGeom
+	tables    []liveTableGeom
+	codeCards []liveCodeCard
+	width     float32
+	height    float32
+}
+
+// liveTableGeom holds the on-screen grid geometry for one rendered table.
+type liveTableGeom struct {
+	lineIdx int
+	rect    ui.Rect
+	cells   [][]ui.Rect // [row][col]
 }
 
 type liveUndoState struct {
@@ -51,8 +72,16 @@ type liveRichState struct {
 	readOnly     bool
 	onChange     func()
 
-	undo []liveUndoState
-	redo []liveUndoState
+	codeCards []liveCodeCard
+	undo      []liveUndoState
+	redo      []liveUndoState
+
+	// Active table cell editing: activeTable indexes doc.Tables; -1 means no
+	// cell is active. activeCellCol is the rune caret index inside that cell.
+	activeTable   int
+	activeRow     int
+	activeCol     int
+	activeCellCol int
 }
 
 func (s *liveRichState) snapshot() liveUndoState {
@@ -80,6 +109,7 @@ func (s *liveRichState) restore(st liveUndoState) {
 	s.typing = st.typing
 	s.typingSet = st.typingSet
 	s.marked = false
+	s.clearActiveCell()
 }
 
 func (s *liveRichState) notify() {
@@ -87,6 +117,17 @@ func (s *liveRichState) notify() {
 	if s.onChange != nil {
 		s.onChange()
 	}
+}
+
+// afterEdit keeps the caret valid and persists the edited model.
+func (s *liveRichState) afterEdit(orig livePos) {
+	s.doc.normalizeLines()
+	s.caret = s.doc.clampPos(s.caret)
+	s.anchor = s.doc.clampPos(s.anchor)
+	s.typingSet = false
+	s.clearActiveCell()
+	_ = orig
+	s.notify()
 }
 
 func (s *liveRichState) selectionUTF16() (int, int) {
@@ -166,14 +207,24 @@ func (s *liveRichState) replaceSelectionText(text string) {
 	style := s.insertStyleAt(startPos)
 	s.pushUndo()
 	s.doc.replaceRangeUTF16(start, end, text, style)
-	s.doc.normalizeLines()
-	s.caret = s.doc.clampPos(s.doc.posAtUTF16(start + utf16LenString(text)))
-	s.anchor = s.caret
-	s.notify()
+	s.afterEdit(startPos)
+}
+
+// editableLine reports whether the line accepts rich text editing (code and
+// table cells are edited through their own structural rules).
+func (ln liveLine) editable() bool {
+	return ln.Block != lvBlockCode && ln.Block != lvBlockTable && ln.Block != lvBlockRule
 }
 
 func (s *liveRichState) toggleInline(format liveFormat) {
-	if s.readOnly || s.doc.Kind == liveDocCode || s.doc.Kind == liveDocRaw {
+	if s.readOnly {
+		return
+	}
+	if s.activeTable >= 0 {
+		return
+	}
+	p := s.doc.clampPos(s.caret)
+	if !s.doc.Lines[p.Line].editable() {
 		return
 	}
 	if format == liveFmtLink {
@@ -217,6 +268,9 @@ func (s *liveRichState) toggleInline(format liveFormat) {
 	s.pushUndo()
 	for lineIdx := startPos.Line; lineIdx <= endPos.Line; lineIdx++ {
 		line := &s.doc.Lines[lineIdx]
+		if !line.editable() {
+			continue
+		}
 		lineLen := len(s.doc.lineRunes(lineIdx))
 		c0, c1 := 0, lineLen
 		if lineIdx == startPos.Line {
@@ -228,7 +282,7 @@ func (s *liveRichState) toggleInline(format liveFormat) {
 		if c1 <= c0 {
 			continue
 		}
-		replaceRunsRange(line, c0, c1, liveRunStyle{}, func(st liveRunStyle) liveRunStyle {
+		replaceRunsRange(line, c0, c1, func(st liveRunStyle) liveRunStyle {
 			switch format {
 			case liveFmtBold:
 				st.Bold = !st.Bold
@@ -252,8 +306,220 @@ func (s *liveRichState) toggleInline(format liveFormat) {
 	s.notify()
 }
 
+// --- table cell editing ---
+
+func (s *liveRichState) tableDims(tid int) (cols, rows int) {
+	if tid < 0 || tid >= len(s.doc.Tables) {
+		return 1, 1
+	}
+	t := s.doc.Tables[tid]
+	cols = len(t.Header)
+	if cols == 0 && len(t.Rows) > 0 {
+		cols = len(t.Rows[0])
+	}
+	if cols == 0 {
+		cols = 1
+	}
+	return cols, 1 + len(t.Rows)
+}
+
+func cellRunsText(runs []liveRun) string {
+	var b strings.Builder
+	for _, r := range runs {
+		b.WriteString(r.Text)
+	}
+	return b.String()
+}
+
+func (s *liveRichState) activeCellRuns() *[]liveRun {
+	if s.activeTable < 0 || s.activeTable >= len(s.doc.Tables) {
+		return nil
+	}
+	t := &s.doc.Tables[s.activeTable]
+	if s.activeRow == 0 {
+		if s.activeCol < 0 || s.activeCol >= len(t.Header) {
+			return nil
+		}
+		return &t.Header[s.activeCol]
+	}
+	r := s.activeRow - 1
+	if r < 0 || r >= len(t.Rows) || s.activeCol < 0 || s.activeCol >= len(t.Rows[r]) {
+		return nil
+	}
+	return &t.Rows[r][s.activeCol]
+}
+
+func (s *liveRichState) activeCellText() string {
+	runs := s.activeCellRuns()
+	if runs == nil {
+		return ""
+	}
+	return cellRunsText(*runs)
+}
+
+func (s *liveRichState) clearActiveCell() {
+	s.activeTable = -1
+	s.activeRow = 0
+	s.activeCol = 0
+	s.activeCellCol = 0
+}
+
+func (s *liveRichState) insertCellText(text string) {
+	if s.readOnly {
+		return
+	}
+	runs := s.activeCellRuns()
+	if runs == nil {
+		return
+	}
+	s.pushUndo()
+	full := []rune(cellRunsText(*runs))
+	col := min(len(full), max(0, s.activeCellCol))
+	left := string(full[:col])
+	right := string(full[col:])
+	style := liveRunStyle{}
+	if len(*runs) > 0 {
+		style = (*runs)[0].Style
+	}
+	*runs = joinRuns(runsFromText(left, style), runsFromText(text, style), runsFromText(right, style))
+	s.activeCellCol = col + len([]rune(text))
+	s.notify()
+}
+
+func (s *liveRichState) deleteCellBackward() {
+	if s.readOnly {
+		return
+	}
+	runs := s.activeCellRuns()
+	if runs == nil {
+		return
+	}
+	full := []rune(cellRunsText(*runs))
+	col := min(len(full), max(0, s.activeCellCol))
+	if col == 0 {
+		return
+	}
+	s.pushUndo()
+	left := string(full[:col-1])
+	right := string(full[col:])
+	style := liveRunStyle{}
+	if len(*runs) > 0 {
+		style = (*runs)[0].Style
+	}
+	*runs = joinRuns(runsFromText(left, style), runsFromText(right, style))
+	s.activeCellCol = col - 1
+	s.notify()
+}
+
+func (s *liveRichState) deleteCellForward() {
+	if s.readOnly {
+		return
+	}
+	runs := s.activeCellRuns()
+	if runs == nil {
+		return
+	}
+	full := []rune(cellRunsText(*runs))
+	col := min(len(full), max(0, s.activeCellCol))
+	if col >= len(full) {
+		return
+	}
+	s.pushUndo()
+	left := string(full[:col])
+	right := string(full[col+1:])
+	style := liveRunStyle{}
+	if len(*runs) > 0 {
+		style = (*runs)[0].Style
+	}
+	*runs = joinRuns(runsFromText(left, style), runsFromText(right, style))
+	s.notify()
+}
+
+func (s *liveRichState) moveCell(dc, dr int) {
+	cols, rows := s.tableDims(s.activeTable)
+	c := s.activeCol + dc
+	r := s.activeRow + dr
+	if c < 0 {
+		c = cols - 1
+		r--
+	}
+	if c >= cols {
+		c = 0
+		r++
+	}
+	if r < 0 {
+		r = 0
+	}
+	if r >= rows {
+		r = rows - 1
+	}
+	s.activeCol, s.activeRow = c, r
+	if runs := s.activeCellRuns(); runs != nil {
+		s.activeCellCol = len([]rune(cellRunsText(*runs)))
+	}
+	s.notify()
+}
+
+func (s *liveRichState) cellLen() int {
+	if runs := s.activeCellRuns(); runs != nil {
+		return len([]rune(cellRunsText(*runs)))
+	}
+	return 0
+}
+
+func (s *liveRichState) cellMoveHorizontal(dir int) {
+	n := s.cellLen()
+	s.activeCellCol = min(n, max(0, s.activeCellCol+dir))
+}
+
+func (s *liveRichState) cellMoveVertical(dir int) {
+	s.moveCell(0, dir)
+}
+
+func (s *liveRichState) cellHome() {
+	s.activeCellCol = 0
+}
+
+func (s *liveRichState) cellEnd() {
+	s.activeCellCol = s.cellLen()
+}
+
+// blockRange returns the [start,end] line range of the logical block
+// (BlockID) containing line.
+func (d liveRichDoc) blockRange(line int) (int, int) {
+	if len(d.Lines) == 0 {
+		return 0, 0
+	}
+	bid := d.Lines[line].BlockID
+	start := line
+	for start > 0 && d.Lines[start-1].BlockID == bid {
+		start--
+	}
+	end := line
+	for end < len(d.Lines)-1 && d.Lines[end+1].BlockID == bid {
+		end++
+	}
+	return start, end
+}
+
 func (s *liveRichState) applyBlockFormat(format liveFormat) {
-	if s.readOnly || s.doc.Kind == liveDocRaw {
+	if s.readOnly {
+		return
+	}
+	// While a table cell is active, block-level formats must not mutate the
+	// table row or turn it into a list/heading/quote.
+	if s.activeTable >= 0 {
+		return
+	}
+	p := s.doc.clampPos(s.caret)
+	start, end := s.doc.blockRange(p.Line)
+	if start > end {
+		return
+	}
+	// Code, table and rule lines cannot be converted into headings/lists/quotes;
+	// leaving their structural kind intact is the safe ArcMD behaviour here.
+	if anchor := s.doc.Lines[p.Line]; anchor.Block == lvBlockCode ||
+		anchor.Block == lvBlockTable || anchor.Block == lvBlockRule {
 		return
 	}
 	switch format {
@@ -262,114 +528,127 @@ func (s *liveRichState) applyBlockFormat(format liveFormat) {
 		if format == liveFmtHeading2 {
 			level = 2
 		}
-		s.pushUndo()
-		if s.doc.Kind == liveDocHeading && s.doc.Level == level {
-			s.doc.Kind = liveDocPara
-		} else {
-			var all []liveRun
-			for i, line := range s.doc.Lines {
-				if i > 0 {
-					all = appendRun(all, " ", liveRunStyle{})
-				}
-				for _, r := range line.Runs {
-					all = appendRun(all, r.Text, r.Style)
-				}
+		already := true
+		for i := start; i <= end; i++ {
+			if s.doc.Lines[i].Block != lvBlockHeading || s.doc.Lines[i].Level != level {
+				already = false
 			}
-			s.doc.Kind = liveDocHeading
-			s.doc.Level = level
-			s.doc.Lines = []liveLine{{Kind: liveLinePlain, Runs: all}}
 		}
-		s.caret = s.doc.clampPos(s.caret)
-		s.anchor = s.doc.clampPos(s.anchor)
-		s.typingSet = false
-		s.notify()
+		s.pushUndo()
+		newID := s.doc.newBlockID()
+		for i := start; i <= end; i++ {
+			ln := &s.doc.Lines[i]
+			if already {
+				ln.Block = lvBlockPara
+				ln.Level = 0
+				ln.Kind = lvPlain
+				ln.ParaBreak = false
+			} else {
+				ln.Block = lvBlockHeading
+				ln.Level = level
+				ln.Kind = lvPlain
+			}
+			ln.BlockID = newID
+		}
 	case liveFmtBullet, liveFmtNumbered, liveFmtTask:
-		target := liveLineBullet
+		target := lvBullet
 		if format == liveFmtNumbered {
-			target = liveLineNumbered
+			target = lvNumbered
 		} else if format == liveFmtTask {
-			target = liveLineTask
+			target = lvTask
+		}
+		already := true
+		for i := start; i <= end; i++ {
+			if s.doc.Lines[i].Block != lvBlockList || s.doc.Lines[i].Kind != target {
+				already = false
+			}
 		}
 		s.pushUndo()
-		already := s.doc.Kind == liveDocList
-		if already {
-			for _, line := range s.doc.Lines {
-				if line.Kind != target {
-					already = false
-					break
+		newID := s.doc.newBlockID()
+		for i := start; i <= end; i++ {
+			ln := &s.doc.Lines[i]
+			if already {
+				ln.Block = lvBlockPara
+				ln.Kind = lvPlain
+				ln.Depth = 0
+				ln.Item = false
+				ln.Contin = false
+				ln.ParaBreak = false
+				ln.Number = 0
+				ln.Checked = false
+			} else {
+				ln.Block = lvBlockList
+				ln.Kind = target
+				ln.Item = true
+				ln.Contin = false
+				ln.Depth = 0
+				ln.Checked = false
+				ln.ParaBreak = false
+				if target == lvTask {
+					ln.Checked = false
+				}
+				if target == lvNumbered {
+					ln.Number = i - start + 1
+				} else {
+					ln.Number = 0
 				}
 			}
+			ln.BlockID = newID
 		}
-		if already {
-			s.doc.Kind = liveDocPara
-			for i := range s.doc.Lines {
-				s.doc.Lines[i].Kind = liveLinePlain
-				s.doc.Lines[i].Number = 0
-			}
-		} else {
-			wasTask := make([]bool, len(s.doc.Lines))
-			if s.doc.Kind == liveDocList {
-				for i := range s.doc.Lines {
-					wasTask[i] = s.doc.Lines[i].Kind == liveLineTask
-				}
-			}
-			s.doc.Kind = liveDocList
-			for i := range s.doc.Lines {
-				s.doc.Lines[i].Kind = target
-				if target == liveLineNumbered {
-					s.doc.Lines[i].Number = i + 1
-				}
-				if target == liveLineTask {
-					if !wasTask[i] {
-						s.doc.Lines[i].Checked = false
-					}
-				}
-			}
-		}
-		s.typingSet = false
-		s.notify()
 	case liveFmtQuote:
-		if s.doc.Kind == liveDocQuote {
-			s.pushUndo()
-			s.doc.Kind = liveDocPara
-			s.notify()
-			return
+		toPara := true
+		for i := start; i <= end; i++ {
+			if s.doc.Lines[i].Block != lvBlockQuote && s.doc.Lines[i].QuoteDepth == 0 {
+				toPara = false
+			}
 		}
 		s.pushUndo()
-		s.doc.Kind = liveDocQuote
-		for i := range s.doc.Lines {
-			s.doc.Lines[i].Kind = liveLinePlain
+		newID := s.doc.newBlockID()
+		for i := start; i <= end; i++ {
+			ln := &s.doc.Lines[i]
+			if toPara {
+				ln.Block = lvBlockPara
+				ln.Level = 0
+				ln.QuoteDepth = 0
+				ln.ParaBreak = false
+			} else {
+				ln.Block = lvBlockQuote
+				ln.QuoteDepth = 1
+			}
+			ln.BlockID = newID
 		}
-		s.typingSet = false
-		s.notify()
 	case liveFmtCodeBlock:
-		s.pushUndo()
-		if s.doc.Kind == liveDocCode {
-			s.doc.Kind = liveDocPara
-		} else {
-			text := s.doc.plainText()
-			parts := strings.Split(text, "\n")
-			s.doc.Kind = liveDocCode
-			if s.doc.Lang == "" {
-				s.doc.Lang = ""
-			}
-			s.doc.Lines = make([]liveLine, len(parts))
-			for i, part := range parts {
-				s.doc.Lines[i] = liveLine{Kind: liveLinePlain, Runs: runsFromText(part, liveRunStyle{})}
+		toCode := true
+		for i := start; i <= end; i++ {
+			if s.doc.Lines[i].Block != lvBlockCode {
+				toCode = false
 			}
 		}
-		s.caret = s.doc.clampPos(s.caret)
-		s.anchor = s.doc.clampPos(s.anchor)
-		s.typingSet = false
-		s.notify()
+		s.pushUndo()
+		if toCode {
+			for i := start; i <= end; i++ {
+				ln := &s.doc.Lines[i]
+				ln.Block = lvBlockPara
+				ln.Lang = ""
+			}
+		} else {
+			for i := start; i <= end; i++ {
+				ln := &s.doc.Lines[i]
+				ln.Block = lvBlockCode
+				if ln.Lang == "" {
+					ln.Lang = ""
+				}
+			}
+		}
 	}
+	s.afterEdit(p)
 }
 
 func (s *liveRichState) toggleTask(lineIdx int) bool {
-	if s.readOnly || s.doc.Kind != liveDocList || lineIdx < 0 || lineIdx >= len(s.doc.Lines) {
+	if s.readOnly || lineIdx < 0 || lineIdx >= len(s.doc.Lines) {
 		return false
 	}
-	if s.doc.Lines[lineIdx].Kind != liveLineTask {
+	if s.doc.Lines[lineIdx].Kind != lvTask {
 		return false
 	}
 	s.pushUndo()
@@ -379,7 +658,7 @@ func (s *liveRichState) toggleTask(lineIdx int) bool {
 }
 
 func (s *liveRichState) moveCaret(pos livePos, keepSelection bool) {
-	if !s.doc.IsValid() {
+	if len(s.doc.Lines) == 0 {
 		return
 	}
 	pos = s.doc.clampPos(pos)
@@ -388,10 +667,6 @@ func (s *liveRichState) moveCaret(pos livePos, keepSelection bool) {
 		s.anchor = pos
 	}
 	s.typingSet = false
-}
-
-func (d liveRichDoc) IsValid() bool {
-	return len(d.Lines) > 0
 }
 
 func (s *liveRichState) moveHorizontal(delta int, keepSelection bool) {
@@ -429,17 +704,162 @@ func (s *liveRichState) moveVertical(delta int, keepSelection bool) {
 	s.moveCaret(p, keepSelection)
 }
 
-func (s *liveRichState) insertNewline() bool {
-	if s.readOnly {
-		return false
-	}
-	if s.doc.Kind == liveDocHeading {
-		return false
-	}
-	s.replaceSelectionText("\n")
-	return true
+// demoteLine turns a structured line into a plain paragraph, dropping its
+// block/list context.
+func (s *liveRichState) demoteLine(i int) {
+	ln := &s.doc.Lines[i]
+	ln.Block = lvBlockPara
+	ln.Kind = lvPlain
+	ln.Level = 0
+	ln.Depth = 0
+	ln.Number = 0
+	ln.Checked = false
+	ln.QuoteDepth = 0
+	ln.Item = false
+	ln.Contin = false
+	ln.ParaBreak = false
+	// Leaving a list/heading/quote: the line becomes its own logical block so
+	// it does not serialize as a continuation of the former group.
+	s.doc.assignNewBlockID(i)
 }
 
+// enterAtCaret implements the ArcMD Enter rules per block kind.
+func (s *liveRichState) enterAtCaret() {
+	if s.readOnly {
+		return
+	}
+	p := s.doc.clampPos(s.caret)
+	ln := s.doc.Lines[p.Line]
+	style := styleAtRuns(ln.Runs, p.Col)
+
+	switch ln.Block {
+	case lvBlockCode:
+		s.pushUndo()
+		s.doc.replaceRangePos(p, p, "\n", liveRunStyle{})
+		s.caret = livePos{Line: p.Line + 1, Col: 0}
+		s.anchor = s.caret
+		s.afterEdit(p)
+		return
+	case lvBlockList:
+		if strings.TrimSpace(ln.RunsText()) == "" {
+			s.pushUndo()
+			s.demoteLine(p.Line)
+			s.afterEdit(p)
+			return
+		}
+		s.pushUndo()
+		s.doc.replaceRangePos(p, p, "\n", style)
+		if p.Line+1 < len(s.doc.Lines) {
+			nl := s.doc.Lines[p.Line+1]
+			nl.Block = lvBlockList
+			nl.Kind = ln.Kind
+			nl.Depth = ln.Depth
+			nl.Item = true
+			nl.Contin = false
+			nl.Number = ln.Number + 1
+			nl.Checked = false
+			nl.ParaBreak = false
+			s.doc.Lines[p.Line+1] = nl
+			// A fresh item is its own logical block; the source item keeps its ID.
+			s.doc.assignNewBlockID(p.Line + 1)
+			s.renumberOrdered(p.Line + 1)
+		}
+		s.caret = livePos{Line: p.Line + 1, Col: 0}
+		s.anchor = s.caret
+		s.afterEdit(p)
+		return
+	case lvBlockQuote:
+		if strings.TrimSpace(ln.RunsText()) == "" {
+			s.pushUndo()
+			s.demoteLine(p.Line)
+			s.afterEdit(p)
+			return
+		}
+		s.pushUndo()
+		s.doc.replaceRangePos(p, p, "\n", style)
+		if p.Line+1 < len(s.doc.Lines) {
+			nl := s.doc.Lines[p.Line+1]
+			nl.Block = lvBlockQuote
+			nl.Level = ln.Level
+			nl.Kind = lvPlain
+			nl.Item = false
+			nl.Contin = false
+			nl.Number = 0
+			nl.Checked = false
+			nl.ParaBreak = false
+			nl.BlockID = s.doc.newBlockID()
+			s.doc.Lines[p.Line+1] = nl
+		}
+		s.caret = livePos{Line: p.Line + 1, Col: 0}
+		s.anchor = s.caret
+		s.afterEdit(p)
+		return
+	case lvBlockHeading:
+		s.pushUndo()
+		s.doc.replaceRangePos(p, p, "\n", style)
+		if p.Line+1 < len(s.doc.Lines) {
+			nl := s.doc.Lines[p.Line+1]
+			nl.Block = lvBlockPara
+			nl.Level = 0
+			nl.Kind = lvPlain
+			nl.Depth = 0
+			nl.Item = false
+			nl.Contin = false
+			nl.Number = 0
+			nl.Checked = false
+			nl.ParaBreak = false
+			nl.BlockID = s.doc.newBlockID()
+			s.doc.Lines[p.Line+1] = nl
+		}
+		s.caret = livePos{Line: p.Line + 1, Col: 0}
+		s.anchor = s.caret
+		s.afterEdit(p)
+		return
+	default:
+		s.pushUndo()
+		s.doc.replaceRangePos(p, p, "\n", style)
+		if p.Line+1 < len(s.doc.Lines) {
+			s.doc.assignNewBlockID(p.Line + 1)
+		}
+		s.afterEdit(p)
+	}
+}
+
+// renumberOrdered rewrites the Number of consecutive sibling numbered items
+// at the same list depth, so continuing a numbered list never repeats a digit.
+func (s *liveRichState) renumberOrdered(from int) {
+	if from < 0 || from >= len(s.doc.Lines) {
+		return
+	}
+	base := s.doc.Lines[from]
+	if base.Kind != lvNumbered {
+		return
+	}
+	n := base.Number
+	if n <= 0 {
+		n = 1
+	}
+	for i := from; i < len(s.doc.Lines); i++ {
+		ln := &s.doc.Lines[i]
+		if ln.Block != lvBlockList {
+			break
+		}
+		if ln.Depth < base.Depth {
+			break
+		}
+		if ln.Depth > base.Depth || ln.Contin {
+			continue
+		}
+		if ln.Kind != lvNumbered {
+			continue
+		}
+		ln.Number = n
+		n++
+	}
+}
+
+// deleteBackward implements the ArcMD Backspace rules: at the line start a
+// structured line is demoted or outdented before any text merge happens.
 func (s *liveRichState) deleteBackward() {
 	if s.readOnly {
 		return
@@ -449,6 +869,25 @@ func (s *liveRichState) deleteBackward() {
 		return
 	}
 	p := s.doc.clampPos(s.caret)
+	ln := s.doc.Lines[p.Line]
+	if p.Col == 0 {
+		switch ln.Block {
+		case lvBlockList:
+			s.pushUndo()
+			if ln.Depth > 0 {
+				s.doc.Lines[p.Line].Depth--
+			} else {
+				s.demoteLine(p.Line)
+			}
+			s.afterEdit(p)
+			return
+		case lvBlockHeading, lvBlockQuote:
+			s.pushUndo()
+			s.demoteLine(p.Line)
+			s.afterEdit(p)
+			return
+		}
+	}
 	if p.Col > 0 {
 		s.pushUndo()
 		s.doc.replaceRangePos(livePos{Line: p.Line, Col: p.Col - 1}, p, "", liveRunStyle{})
@@ -492,6 +931,47 @@ func (s *liveRichState) deleteForward() {
 		s.doc.normalizeLines()
 		s.notify()
 	}
+}
+
+func (s *liveRichState) indentLine() {
+	if s.readOnly {
+		return
+	}
+	p := s.doc.clampPos(s.caret)
+	ln := s.doc.Lines[p.Line]
+	if ln.Block == lvBlockCode {
+		s.pushUndo()
+		s.doc.replaceRangePos(p, p, "  ", liveRunStyle{})
+		s.afterEdit(p)
+		return
+	}
+	if ln.Block == lvBlockList {
+		s.pushUndo()
+		s.doc.Lines[p.Line].Depth++
+		s.afterEdit(p)
+		return
+	}
+	s.pushUndo()
+	s.doc.replaceRangePos(p, p, "  ", liveRunStyle{})
+	s.afterEdit(p)
+}
+
+func (s *liveRichState) outdentLine() {
+	if s.readOnly {
+		return
+	}
+	p := s.doc.clampPos(s.caret)
+	ln := s.doc.Lines[p.Line]
+	if ln.Block != lvBlockList {
+		return
+	}
+	s.pushUndo()
+	if ln.Depth > 0 {
+		s.doc.Lines[p.Line].Depth--
+	} else {
+		s.demoteLine(p.Line)
+	}
+	s.afterEdit(p)
 }
 
 func (s *liveRichState) undoEdit() bool {
@@ -660,9 +1140,6 @@ func (s *liveRichState) IndexForPoint(pt ui.Point) (int, bool) {
 	for i, g := range s.geom.lines {
 		if pt.Y < g.y+g.h || i == len(s.geom.lines)-1 {
 			lineIdx = i
-			if pt.Y < g.y {
-				lineIdx = i
-			}
 			break
 		}
 	}
@@ -683,56 +1160,43 @@ func (s *liveRichState) IndexForPoint(pt ui.Point) (int, bool) {
 
 // --- layout ---
 
-func liveHeadingScale(level int) float32 {
-	switch level {
-	case 1:
-		return 1.75
-	case 2:
-		return 1.4
-	case 3:
-		return 1.2
-	case 4:
-		return 1.05
-	case 5:
-		return 0.95
-	default:
-		return 0.9
-	}
-}
-
 func (s *liveRichState) lineSpans(p *theme.Palette, line liveLine) ([]ui.Span, ui.Font, float32, float32, float32) {
-	baseSize := theme.FontMarkdownBody
-	baseWeight := 400
-	lineHeight := theme.MarkdownLineHeight
-	baseColor := p.Text
+	th := theme.Markdown(p, 0, theme.CodeFont)
+	baseSize := th.FontSize
+	baseWeight := 0 // regular; 0 resolves to the 400 default weight
+	lineHeight := th.LineHeight
+	baseColor := th.Text
 	family := ""
 	textX := float32(0)
-	switch s.doc.Kind {
-	case liveDocHeading:
-		scale := liveHeadingScale(s.doc.Level)
-		baseSize *= scale
-		baseWeight = theme.WeightBold
-		lineHeight = 1.35
-	case liveDocCode:
-		baseSize = theme.FontMarkdownBody * theme.MarkdownCodeSize
-		lineHeight = theme.MarkdownCodeLineHeight
-		family = theme.CodeFont
-		textX = 2
-	case liveDocRaw:
-		baseSize = theme.FontSmall
-		lineHeight = 1.5
-		baseColor = p.Text2
-		family = theme.CodeFont
-	case liveDocQuote:
-		baseColor = p.Text2
-		textX = 14
-	case liveDocList:
+	listIndent := baseSize * th.ListIndent
+	// Quote indent applies to every block type (paragraph/list/code/heading)
+	// that lives inside one or more quotes, not only to Block==Quote lines.
+	quoteX := baseSize * th.ListIndent * float32(line.QuoteDepth)
+	switch line.Block {
+	case lvBlockHeading:
+		h := th.Headings[headingLevel(line.Level)-1]
+		baseSize = baseSize * h.Size
+		baseWeight = h.Weight
+		baseColor = h.Color
+		textX = quoteX
+	case lvBlockCode:
+		baseSize = th.FontSize * th.CodeSize
+		lineHeight = th.CodeLineHeight
+		family = th.CodeFont
+		textX = quoteX + baseSize*th.CodeSize
+	case lvBlockList:
+		markerX := quoteX + listIndent*float32(line.Depth)
 		switch line.Kind {
-		case liveLineTask, liveLineNumbered:
-			textX = 26
+		case lvTask, lvNumbered:
+			textX = markerX + baseSize*1.8
 		default:
-			textX = 20
+			textX = markerX + baseSize*1.4
 		}
+	default:
+		textX = quoteX
+	}
+	if line.QuoteDepth > 0 && line.Block != lvBlockHeading {
+		baseColor = th.QuoteText
 	}
 	font := ui.Font{Family: family, Size: baseSize, Weight: baseWeight, LineHeight: lineHeight}
 	var spans []ui.Span
@@ -757,15 +1221,15 @@ func (s *liveRichState) lineSpans(p *theme.Palette, line liveLine) ([]ui.Span, u
 			sp.Strikethrough = true
 		}
 		if run.Style.Link != "" || run.Style.Image {
-			sp.Color = p.AccentText
+			sp.Color = th.Link
 			sp.Underline = true
 		}
 		if run.Style.Code {
-			sp.Font = theme.CodeFont
+			sp.Font = th.CodeFont
 			sp.Size = baseSize * 0.92
 			sp.Background = p.InsetChrome()
 			sp.Radius = theme.RadiusXS
-			sp.PaddingX = 2
+			sp.PaddingX = baseSize * 0.3
 		}
 		spans = append(spans, sp)
 	}
@@ -782,11 +1246,86 @@ func (s *liveRichState) rebuildLayout(p *theme.Palette, width float32) {
 	s.caret = s.doc.clampPos(s.caret)
 	s.anchor = s.doc.clampPos(s.anchor)
 	if len(s.doc.Lines) == 0 {
-		s.doc.Lines = []liveLine{{Kind: liveLinePlain}}
+		s.doc.Lines = []liveLine{{Block: lvBlockPara}}
+		s.doc.syncTableOf()
 	}
 	geom := liveGeom{width: width}
+	th := theme.Markdown(p, 0, theme.CodeFont)
 	total := float32(2)
-	for i, line := range s.doc.Lines {
+	i := 0
+	for i < len(s.doc.Lines) {
+		line := s.doc.Lines[i]
+		if line.Block == lvBlockTable {
+			cols, rows := s.tableDims(line.TableIdx)
+			_, _, size, lineH, textX := s.lineSpans(p, line)
+			rowH := size*lineH + 2*size*th.TableCellPadding[1]
+			totalH := float32(rows) * rowH
+			x := textX
+			y := total
+			colW := (width - x) / float32(cols)
+			tg := liveTableGeom{lineIdx: i, rect: ui.Rect{X: x, Y: y, W: width - x, H: totalH}}
+			tg.cells = make([][]ui.Rect, rows)
+			for r := 0; r < rows; r++ {
+				tg.cells[r] = make([]ui.Rect, cols)
+				for c := 0; c < cols; c++ {
+					tg.cells[r][c] = ui.Rect{X: x + float32(c)*colW, Y: y + float32(r)*rowH, W: colW, H: rowH}
+				}
+			}
+			geom.tables = append(geom.tables, tg)
+			geom.lines = append(geom.lines, liveLineGeom{layout: nil, x: x, y: y, w: width - x, h: totalH, size: size, block: line.Block})
+			total = y + totalH + 2
+			i++
+			continue
+		}
+		if line.Block == lvBlockCode {
+			// Group consecutive code lines sharing the same BlockID into one card.
+			j := i
+			for j+1 < len(s.doc.Lines) && s.doc.Lines[j+1].Block == lvBlockCode &&
+				s.doc.Lines[j+1].BlockID == line.BlockID {
+				j++
+			}
+			_, _, firstSize, _, _ := s.lineSpans(p, line)
+			headerH := firstSize * 1.7
+			pad := th.CodeBlockPadding * firstSize
+			cardTop := total
+			y := cardTop + headerH + pad
+			var code strings.Builder
+			lang := line.Lang
+			for k := i; k <= j; k++ {
+				cl := s.doc.Lines[k]
+				spans, font, size, lineH, textX := s.lineSpans(p, cl)
+				textW := width - textX
+				if textW < 40 {
+					textW = 40
+				}
+				layout := ui.ShapeRichText(spans, font, textW)
+				_, h := layout.Size()
+				if h <= 0 {
+					h = size * lineH
+				}
+				geom.lines = append(geom.lines, liveLineGeom{layout: layout, x: textX, y: y, w: textW, h: h, size: size, block: line.Block})
+				y += h
+				code.WriteString(cl.RunsText())
+				if k < j {
+					code.WriteByte('\n')
+				}
+				if cl.Lang != "" {
+					lang = cl.Lang
+				}
+			}
+			cardBottom := y + pad
+			quoteX := th.FontSize * th.ListIndent * float32(line.QuoteDepth)
+			cardRect := ui.Rect{X: quoteX, Y: cardTop, W: width - quoteX, H: cardBottom - cardTop}
+			copyW := firstSize * 3.2
+			copyRect := ui.Rect{X: cardRect.W - copyW - pad, Y: (headerH - firstSize) / 2, W: copyW, H: firstSize}
+			geom.codeCards = append(geom.codeCards, liveCodeCard{
+				rect: cardRect, copyRect: copyRect, code: code.String(), lang: lang, first: i, last: j,
+			})
+			total = cardBottom + 2
+			i = j + 1
+			continue
+		}
+		// Normal line.
 		spans, font, size, lineH, textX := s.lineSpans(p, line)
 		textW := width - textX
 		if textW < 40 {
@@ -798,25 +1337,26 @@ func (s *liveRichState) rebuildLayout(p *theme.Palette, width float32) {
 			h = size * lineH
 		}
 		top, bottom := float32(2), float32(2)
-		switch s.doc.Kind {
-		case liveDocHeading:
+		switch line.Block {
+		case lvBlockHeading:
 			top, bottom = 0, 6
-		case liveDocCode:
-			top, bottom = 1, 1
-		case liveDocRaw:
-			top, bottom = 1, 1
+		case lvBlockRule:
+			h = size * 0.8
 		}
 		y := total + top
-		lg := liveLineGeom{layout: layout, x: textX, y: y, w: textW, h: h, size: size, kind: line.Kind}
-		if s.doc.Kind == liveDocList && line.Kind == liveLineTask {
-			lg.taskRect = ui.Rect{X: 2, Y: y + max(0, (h-16)/2), W: 16, H: 16}
+		lg := liveLineGeom{layout: layout, x: textX, y: y, w: textW, h: h, size: size, kind: line.Kind, block: line.Block}
+		if line.Block == lvBlockList && line.Kind == lvTask {
+			boxSize := size
+			markerX := textX - size*1.4
+			lg.taskRect = ui.Rect{X: markerX, Y: y + max(0, (h-boxSize)/2), W: boxSize, H: boxSize}
 		}
 		geom.lines = append(geom.lines, lg)
 		total = y + h + bottom
-		_ = i
+		i++
 	}
 	geom.height = total
 	s.geom = geom
+	s.codeCards = geom.codeCards
 }
 
 // --- painting ---
@@ -833,6 +1373,28 @@ func (w *Workbench) drawLiveRich(pt *ui.Painter, r ui.Rect, p *theme.Palette, t 
 		}
 	}
 	pt.Clip(r, 0, func() {
+		th := theme.Markdown(p, 0, theme.CodeFont)
+		// Code block cards: geometry was grouped and reserved in rebuildLayout;
+		// here we only paint the rounded card, header strip and copy button.
+		for _, card := range ed.geom.codeCards {
+			cardRect := ui.Rect{X: r.X + card.rect.X, Y: r.Y + card.rect.Y, W: card.rect.W, H: card.rect.H}
+			firstSize := ed.geom.lines[card.first].size
+			pad := th.CodeBlockPadding * firstSize
+			headerH := firstSize * 1.7
+			pt.Fill(cardRect, th.CodeBlockBackground, th.CodeBlockRadius)
+			pt.Stroke(cardRect, th.CodeBlockBorder, th.CodeBlockRadius, theme.Hairline)
+			headRect := ui.Rect{X: cardRect.X, Y: cardRect.Y, W: cardRect.W, H: headerH}
+			pt.Fill(headRect, p.Elev, th.CodeBlockRadius)
+			label := card.lang
+			if label == "" {
+				label = "text"
+			}
+			pt.Text(cardRect.X+pad, cardRect.Y+(headerH-firstSize)/2, label, firstSize, p.Text3)
+			copyRect := ui.Rect{X: cardRect.X + card.copyRect.X, Y: cardRect.Y + card.copyRect.Y, W: card.copyRect.W, H: card.copyRect.H}
+			pt.Fill(copyRect, p.Hover.Over(p.Elev), theme.RadiusXS)
+			pt.Stroke(copyRect, p.Line, theme.RadiusXS, theme.Hairline)
+			pt.Text(copyRect.X, copyRect.Y, locales.ActionCopy(), firstSize, p.Text3)
+		}
 		startPos, endPos := ed.selectionPos()
 		if startPos != endPos {
 			for i, g := range ed.geom.lines {
@@ -855,42 +1417,48 @@ func (w *Workbench) drawLiveRich(pt *ui.Painter, r ui.Rect, p *theme.Palette, t 
 					End:   utf16LenRunes(rs[:c1]),
 				})
 				for _, rr := range rects {
-					pt.Fill(ui.Rect{X: r.X + g.x + rr.X, Y: r.Y + g.y + rr.Y, W: rr.W, H: rr.H}, p.Select.Alpha(0.35), 0)
+					pt.Fill(ui.Rect{X: r.X + g.x + rr.X, Y: r.Y + g.y + rr.Y, W: rr.W, H: rr.H}, p.Select, 0)
 				}
 			}
 		}
 		for i, g := range ed.geom.lines {
 			line := ed.doc.Lines[i]
-			switch ed.doc.Kind {
-			case liveDocList:
-				prefixSize := theme.FontMarkdownBody
+			switch line.Block {
+			case lvBlockList:
 				switch line.Kind {
-				case liveLineTask:
+				case lvTask:
 					box := ui.Rect{X: r.X + g.taskRect.X, Y: r.Y + g.taskRect.Y, W: g.taskRect.W, H: g.taskRect.H}
 					pt.Fill(box, p.Base, theme.RadiusCheck)
 					if line.Checked {
 						pt.Fill(box, p.Accent, theme.RadiusCheck)
-						pt.Line(box.X+4, box.Y+8, box.X+7, box.Y+11, 1.6, p.Base)
-						pt.Line(box.X+7, box.Y+11, box.X+12, box.Y+5, 1.6, p.Base)
+						pt.Line(box.X+box.W*0.25, box.Y+box.H*0.55, box.X+box.W*0.42, box.Y+box.H*0.75, 1.6, p.OnAccent)
+						pt.Line(box.X+box.W*0.42, box.Y+box.H*0.75, box.X+box.W*0.75, box.Y+box.H*0.28, 1.6, p.OnAccent)
 					} else {
 						pt.Stroke(box, p.Text3, theme.RadiusCheck, 1.2)
 					}
-				case liveLineNumbered:
+				case lvNumbered:
 					num := line.Number
 					if num <= 0 {
 						num = i + 1
 					}
-					pt.Text(r.X+2, r.Y+g.y+max(0, (g.h-prefixSize*1.3)/2), fmt.Sprintf("%d.", num), prefixSize, p.Text2)
+					pt.Text(r.X+g.x-g.size*1.8,
+						r.Y+g.y+max(0, (g.h-g.size*1.3)/2), fmt.Sprintf("%d.", num), g.size, p.Text2)
 				default:
-					pt.Text(r.X+5, r.Y+g.y+max(0, (g.h-prefixSize*1.3)/2), "•", prefixSize, p.AccentText)
+					pt.Text(r.X+g.x-g.size*1.0,
+						r.Y+g.y+max(0, (g.h-g.size*1.3)/2), "•", g.size, p.AccentText)
 				}
-			case liveDocQuote:
-				pt.Fill(ui.Rect{X: r.X, Y: r.Y + g.y, W: theme.MarkdownQuoteBarWidth, H: g.h}, p.Accent, theme.RadiusXS)
+			case lvBlockRule:
+				pt.Line(r.X, r.Y+g.y+g.h/2, r.X+r.W, r.Y+g.y+g.h/2, theme.Hairline, p.Line)
+			}
+			for q := 1; q <= line.QuoteDepth; q++ {
+				barX := r.X + g.size*th.ListIndent*float32(q-1)
+				pt.Fill(ui.Rect{X: barX, Y: r.Y + g.y, W: theme.MarkdownQuoteBarWidth, H: g.h}, p.Accent, theme.RadiusXS)
 			}
 			if g.layout != nil {
 				pt.TextLayout(g.layout, r.X+g.x, r.Y+g.y, p.Text)
 			}
 		}
+		ed.drawLiveTables(pt, r, p)
 		if ed.focused && !ed.hasSelection() {
 			p0 := ed.doc.clampPos(ed.caret)
 			if p0.Line >= 0 && p0.Line < len(ed.geom.lines) {
@@ -913,10 +1481,147 @@ func abs32(v float32) float32 {
 	return v
 }
 
+// drawLiveTables renders each parsed table as a real grid: header row tinted
+// and bold, cell borders, per-cell rich text, never exposing pipe syntax.
+func (ed *liveRichState) drawLiveTables(pt *ui.Painter, r ui.Rect, p *theme.Palette) {
+	th := theme.Markdown(p, 0, theme.CodeFont)
+	for _, tg := range ed.geom.tables {
+		if tg.lineIdx < 0 || tg.lineIdx >= len(ed.doc.Lines) {
+			continue
+		}
+		tid := ed.doc.Lines[tg.lineIdx].TableIdx
+		if tid < 0 || tid >= len(ed.doc.Tables) {
+			continue
+		}
+		table := ed.doc.Tables[tid]
+		rows := len(tg.cells)
+		if rows == 0 || len(tg.cells[0]) == 0 {
+			continue
+		}
+		cols := len(tg.cells[0])
+		size := ed.geom.lines[tg.lineIdx].size
+		padX := th.TableCellPadding[0] * size
+		padY := th.TableCellPadding[1] * size
+		outer := ui.Rect{X: r.X + tg.rect.X, Y: r.Y + tg.rect.Y, W: tg.rect.W, H: tg.rect.H}
+
+		cellRuns := func(row, col int) []liveRun {
+			if row == 0 {
+				if col < len(table.Header) {
+					return table.Header[col]
+				}
+				return nil
+			}
+			rr := row - 1
+			if rr >= 0 && rr < len(table.Rows) && col < len(table.Rows[rr]) {
+				return table.Rows[rr][col]
+			}
+			return nil
+		}
+
+		// Row backgrounds: header tint, alternating body stripe.
+		for row := 0; row < rows; row++ {
+			for col := 0; col < cols; col++ {
+				cell := tg.cells[row][col]
+				rect := ui.Rect{X: r.X + cell.X, Y: r.Y + cell.Y, W: cell.W, H: cell.H}
+				switch {
+				case row == 0:
+					pt.Fill(rect, th.TableHeader, 0)
+				case row%2 == 0:
+					pt.Fill(rect, th.TableStripe, 0)
+				}
+				if ed.activeTable == tid && ed.activeRow == row && ed.activeCol == col {
+					pt.Fill(rect, p.Select, 0)
+				}
+			}
+		}
+
+		// Grid borders.
+		for row := 0; row <= rows; row++ {
+			y := r.Y + tg.rect.Y + float32(row)*tg.cells[0][0].H
+			pt.Line(outer.X, y, outer.X+outer.W, y, theme.Hairline, th.TableBorder)
+		}
+		for col := 0; col <= cols; col++ {
+			x := r.X + tg.rect.X + float32(col)*tg.cells[0][0].W
+			pt.Line(x, outer.Y, x, outer.Y+outer.H, theme.Hairline, th.TableBorder)
+		}
+
+		// Cell text.
+		for row := 0; row < rows; row++ {
+			for col := 0; col < cols; col++ {
+				runs := cellRuns(row, col)
+				cell := tg.cells[row][col]
+				rect := ui.Rect{X: r.X + cell.X, Y: r.Y + cell.Y, W: cell.W, H: cell.H}
+				baseWeight := 0
+				if row == 0 {
+					baseWeight = th.StrongWeight
+				}
+				spans := make([]ui.Span, 0, len(runs))
+				for _, run := range runs {
+					if run.Text == "" {
+						continue
+					}
+					sp := ui.Span{Text: run.Text, Size: size, Weight: baseWeight, Color: p.Text}
+					if run.Style.Bold {
+						sp.Weight = theme.WeightBold
+					}
+					if run.Style.Italic {
+						sp.Italic = true
+					}
+					if run.Style.Strike {
+						sp.Strikethrough = true
+					}
+					if run.Style.Link != "" || run.Style.Image {
+						sp.Color = th.Link
+						sp.Underline = true
+					}
+					if run.Style.Code {
+						sp.Font = th.CodeFont
+						sp.Size = size * 0.92
+						sp.Background = p.InsetChrome()
+						sp.Radius = theme.RadiusXS
+					}
+					spans = append(spans, sp)
+				}
+				if len(spans) == 0 {
+					spans = append(spans, ui.Span{Text: " ", Size: size, Weight: baseWeight, Color: p.Text})
+				}
+				font := ui.Font{Size: size, Weight: baseWeight, LineHeight: th.LineHeight}
+				layout := ui.ShapeRichText(spans, font, rect.W-2*padX)
+				pt.TextLayout(layout, rect.X+padX, rect.Y+padY, p.Text)
+				if ed.activeTable == tid && ed.activeRow == row && ed.activeCol == col && ed.focused {
+					full := []rune(cellRunsText(runs))
+					col := min(len(full), max(0, ed.activeCellCol))
+					cr := layout.Caret(utf16LenRunes(full[:col]))
+					pt.Fill(ui.Rect{X: rect.X + padX + cr.X, Y: rect.Y + padY + cr.Y, W: 1.5, H: cr.H}, p.Accent, 0)
+				}
+			}
+		}
+	}
+}
+
 // --- input handling ---
 
 func pointInRect(x, y float32, r ui.Rect) bool {
 	return x >= r.X && x <= r.X+r.W && y >= r.Y && y <= r.Y+r.H
+}
+
+// hitTableCell returns the document TableIdx and cell row/col under the point,
+// or ok=false when the point is outside every table cell.
+func (ed *liveRichState) hitTableCell(x, y float32) (tid, row, col int, ok bool) {
+	for _, tg := range ed.geom.tables {
+		if tg.lineIdx < 0 || tg.lineIdx >= len(ed.doc.Lines) {
+			continue
+		}
+		tid := ed.doc.Lines[tg.lineIdx].TableIdx
+		for r, rowCells := range tg.cells {
+			for c, cell := range rowCells {
+				if pointInRect(x, y, cell) {
+					return tid, r, c, true
+				}
+			}
+		}
+	}
+	return -1, 0, 0, false
 }
 
 func (w *Workbench) liveShortcutMod() ui.Modifiers {
@@ -935,6 +1640,29 @@ func (w *Workbench) handleLiveRichInput(c *ui.Context, p *theme.Palette, t *docT
 	}
 	switch ev.Kind {
 	case ui.InputPointerDown:
+		for _, card := range ed.codeCards {
+			hit := ui.Rect{
+				X: card.rect.X + card.copyRect.X, Y: card.rect.Y + card.copyRect.Y,
+				W: card.copyRect.W, H: card.copyRect.H,
+			}
+			if pointInRect(ev.X, ev.Y, hit) {
+				c.WriteClipboard(card.code)
+				invalidate()
+				return true
+			}
+		}
+		if tid, row, col, ok := ed.hitTableCell(ev.X, ev.Y); ok {
+			if !t.st.ReadOnly {
+				ed.activeTable = tid
+				ed.activeRow = row
+				ed.activeCol = col
+				if runs := ed.activeCellRuns(); runs != nil {
+					ed.activeCellCol = len([]rune(cellRunsText(*runs)))
+				}
+			}
+			invalidate()
+			return true
+		}
 		for i, g := range ed.geom.lines {
 			if g.taskRect.W > 0 && pointInRect(ev.X, ev.Y, g.taskRect) {
 				if ed.toggleTask(i) {
@@ -944,6 +1672,7 @@ func (w *Workbench) handleLiveRichInput(c *ui.Context, p *theme.Palette, t *docT
 			}
 		}
 		if idx, ok := ed.IndexForPoint(ui.Point{X: ev.X, Y: ev.Y}); ok {
+			ed.clearActiveCell()
 			total := utf16LenString(ed.doc.visibleText())
 			idx = max(0, min(idx, total))
 			pos := ed.doc.posAtUTF16(idx)
@@ -975,7 +1704,11 @@ func (w *Workbench) handleLiveRichInput(c *ui.Context, p *theme.Palette, t *docT
 		if t.st.ReadOnly {
 			return true
 		}
-		ed.replaceSelectionText(ev.Text)
+		if ed.activeTable >= 0 {
+			ed.insertCellText(ev.Text)
+		} else {
+			ed.replaceSelectionText(ev.Text)
+		}
 		invalidate()
 		return true
 	case ui.InputCompose:
@@ -1067,57 +1800,101 @@ func (w *Workbench) handleLiveRichInput(c *ui.Context, p *theme.Palette, t *docT
 			}
 		}
 		switch ev.Key {
-		case ui.KeyEscape:
-			w.finishLiveEdit(t)
-			return true
 		case ui.KeyEnter:
 			if t.st.ReadOnly {
 				return true
 			}
-			if ed.doc.Kind == liveDocHeading {
-				w.insertParagraphAfterLiveHeading(t)
-				return true
+			if ed.activeTable >= 0 {
+				ed.moveCell(0, 1)
+			} else {
+				ed.enterAtCaret()
 			}
-			ed.insertNewline()
 			invalidate()
 			return true
 		case ui.KeyBackspace:
 			if !t.st.ReadOnly {
-				ed.deleteBackward()
+				if ed.activeTable >= 0 {
+					ed.deleteCellBackward()
+				} else {
+					ed.deleteBackward()
+				}
 				invalidate()
 			}
 			return true
 		case ui.KeyDelete:
 			if !t.st.ReadOnly {
-				ed.deleteForward()
+				if ed.activeTable >= 0 {
+					ed.deleteCellForward()
+				} else {
+					ed.deleteForward()
+				}
 				invalidate()
 			}
 			return true
+		case ui.KeyTab:
+			if t.st.ReadOnly {
+				return true
+			}
+			if ed.activeTable >= 0 {
+				if shift {
+					ed.moveCell(-1, 0)
+				} else {
+					ed.moveCell(1, 0)
+				}
+			} else if shift {
+				ed.outdentLine()
+			} else {
+				ed.indentLine()
+			}
+			invalidate()
+			return true
 		case ui.KeyLeft:
-			ed.moveHorizontal(-1, keep)
+			if ed.activeTable >= 0 {
+				ed.cellMoveHorizontal(-1)
+			} else {
+				ed.moveHorizontal(-1, keep)
+			}
 			invalidate()
 			return true
 		case ui.KeyRight:
-			ed.moveHorizontal(1, keep)
+			if ed.activeTable >= 0 {
+				ed.cellMoveHorizontal(1)
+			} else {
+				ed.moveHorizontal(1, keep)
+			}
 			invalidate()
 			return true
 		case ui.KeyUp:
-			ed.moveVertical(-1, keep)
+			if ed.activeTable >= 0 {
+				ed.cellMoveVertical(-1)
+			} else {
+				ed.moveVertical(-1, keep)
+			}
 			invalidate()
 			return true
 		case ui.KeyDown:
-			ed.moveVertical(1, keep)
+			if ed.activeTable >= 0 {
+				ed.cellMoveVertical(1)
+			} else {
+				ed.moveVertical(1, keep)
+			}
 			invalidate()
 			return true
 		case ui.KeyHome:
-			if len(ed.doc.Lines) > 0 {
+			if ed.activeTable >= 0 {
+				ed.cellHome()
+				invalidate()
+			} else if len(ed.doc.Lines) > 0 {
 				p := ed.doc.clampPos(ed.caret)
 				ed.moveCaret(livePos{Line: p.Line, Col: 0}, keep)
 				invalidate()
 			}
 			return true
 		case ui.KeyEnd:
-			if len(ed.doc.Lines) > 0 {
+			if ed.activeTable >= 0 {
+				ed.cellEnd()
+				invalidate()
+			} else if len(ed.doc.Lines) > 0 {
 				p := ed.doc.clampPos(ed.caret)
 				ed.moveCaret(livePos{Line: p.Line, Col: len(ed.doc.lineRunes(p.Line))}, keep)
 				invalidate()
@@ -1197,44 +1974,4 @@ func (w *Workbench) handleLiveRichCommand(c *ui.Context, t *docTab, cmd string) 
 	return true
 }
 
-func (w *Workbench) insertParagraphAfterLiveHeading(t *docTab) {
-	if t == nil || t.st == nil || t.st.ReadOnly {
-		return
-	}
-	if t.liveActive {
-		w.syncLiveRich(t)
-	}
-	end := min(t.liveEnd, len(t.st.Buffer.String()))
-	w.finishLiveEdit(t)
-	old := t.st.Buffer.String()
-	updated := old[:end] + "\n\n" + old[end:]
-	t.st.Buffer.Edit(textEdit(old, updated))
-	t.preview = false
-}
-
-// liveSlashQuery finds a trailing /command being typed on the current line.
-func liveSlashQueryInLine(line string, caretCol int) (startCol int, query string, ok bool) {
-	rs := []rune(line)
-	if caretCol < 0 || caretCol > len(rs) {
-		return 0, "", false
-	}
-	start := caretCol
-	for start > 0 && rs[start-1] != ' ' && rs[start-1] != '\t' && rs[start-1] != '\n' {
-		start--
-	}
-	prefix := string(rs[start:caretCol])
-	if !strings.HasPrefix(prefix, "/") || len([]rune(prefix)) > 24 {
-		return 0, "", false
-	}
-	q := strings.ToLower(strings.TrimPrefix(prefix, "/"))
-	for _, r := range q {
-		if !((r >= 'a' && r <= 'z') || (r >= '0' && r <= '9')) {
-			return 0, "", false
-		}
-	}
-	return start, q, true
-}
-
 var _ ui.TextInputClient = (*liveRichState)(nil)
-
-var _ = locales.ActionDone
