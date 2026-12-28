@@ -72,7 +72,7 @@ jobs:
           full-access: true
           wait-timeout-minutes: 20
       - name: Final test verification
-        if: ${{ steps.first-test.outcome == 'failure' }}
+        if: ${{ !cancelled() && steps.first-test.outcome == 'failure' }}
         run: go test -count=1 -timeout 30m ./...
       - name: Save Go build cache
         if: always()

@@ -127,10 +127,16 @@ func TestMarkdownLivePreviewInlineRichEditing(t *testing.T) {
 	if tab.liveRich.doc.Kind != liveDocHeading || tab.liveRich.doc.lineText(0) != "Title" {
 		t.Fatalf("active block kept raw source instead of rich text: %#v", tab.liveRich.doc)
 	}
+	if !tab.liveRich.focused {
+		t.Fatal("inline rich editor did not take keyboard focus")
+	}
 
 	mod := w.liveShortcutMod()
 	tt.Key(mod, ui.KeyA)
 	tt.Frame()
+	if !tab.liveRich.hasSelection() {
+		t.Fatalf("Mod+A did not select the rich document: anchor=%+v caret=%+v", tab.liveRich.anchor, tab.liveRich.caret)
+	}
 	bold, ok := tt.AccessByRole(ui.RoleButton, locales.MarkdownLiveBold())
 	if !ok {
 		t.Fatal("live preview toolbar bold button missing")

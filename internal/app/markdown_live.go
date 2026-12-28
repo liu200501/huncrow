@@ -312,11 +312,17 @@ func (w *Workbench) markdownLiveActiveBlock(c *ui.Context, p *theme.Palette, t *
 			if ed.doc.Kind == liveDocCode {
 				box.Background(p.InsetChrome())
 			}
-			ed.focused = box.Focused()
 			if ed.pendingFocus {
 				ed.pendingFocus = false
 				ed.focused = true
+			}
+			if ed.focused {
+				// Keep keyboard focus on the inline editor across frames so
+				// shortcuts (Mod+A/B/I/...) and typing reach the rich document
+				// even while toolbar buttons are clicked.
 				box.Focus()
+			} else if box.Focused() {
+				ed.focused = true
 			}
 		}
 
