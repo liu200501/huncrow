@@ -181,15 +181,18 @@ type docTab struct {
 	// Live preview block editing: the source range currently open in the
 	// inline editor, its draft text, text selection and a pending toolbar or
 	// slash-menu formatting action applied on the next build pass.
-	liveActive     bool
-	liveStart      int
-	liveEnd        int
-	liveDraft      string
-	liveSelStart   int
-	liveSelEnd     int
-	livePending    livePendingEdit
-	liveInput      ui.Handle
-	liveFocus      bool
+	liveActive   bool
+	liveStart    int
+	liveEnd      int
+	liveDraft    string
+	liveSelStart int
+	liveSelEnd   int
+	livePending  livePendingEdit
+	liveInput    ui.Handle
+	liveFocus    bool
+	// liveRich is the rich document model of the block currently edited in
+	// place by the Markdown live preview.
+	liveRich       liveRichState
 	svg            svgPreview
 	csv            csvPreview
 	focusEditor    bool
