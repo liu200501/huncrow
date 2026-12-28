@@ -113,6 +113,7 @@ func parseMarkdownModeForPath(path, name string) markdownMode {
 func ensureMarkdownSourceVisible(t *docTab) {
 	if t != nil && (t.mdMode == mdModePreview || t.mdMode == mdModeLive) {
 		t.liveActive = false
+		t.livePending = livePendingEdit{}
 		t.mdMode = mdModeEdit
 	}
 }
@@ -224,6 +225,11 @@ func (w *Workbench) setMarkdownMode(t *docTab, mode markdownMode) {
 		return
 	}
 	if t.mdMode != mode {
+		if t.liveActive {
+			w.syncLiveDraft(t)
+		}
+		t.liveActive = false
+		t.livePending = livePendingEdit{}
 		t.mdMode = mode
 		t.mdSyncInit = false
 		t.mdSyncSuppress = false
@@ -249,7 +255,11 @@ func (w *Workbench) toggleMarkdownLive(t *docTab) {
 		return
 	}
 	if t.mdMode == mdModeLive {
+		if t.liveActive {
+			w.syncLiveDraft(t)
+		}
 		t.liveActive = false
+		t.livePending = livePendingEdit{}
 		w.setMarkdownMode(t, mdModeEdit)
 	} else {
 		w.setMarkdownMode(t, mdModeLive)

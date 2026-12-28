@@ -179,11 +179,15 @@ type docTab struct {
 	mdAnchorVer        uint64
 	mdSyncSuppress     bool
 	// Live preview block editing: the source range currently open in the
-	// inline editor and its draft text.
+	// inline editor, its draft text, text selection and a pending toolbar or
+	// slash-menu formatting action applied on the next build pass.
 	liveActive     bool
 	liveStart      int
 	liveEnd        int
 	liveDraft      string
+	liveSelStart   int
+	liveSelEnd     int
+	livePending    livePendingEdit
 	liveInput      ui.Handle
 	liveFocus      bool
 	svg            svgPreview

@@ -45984,3 +45984,52 @@ func (msgs Messages) MarkdownLiveEditing() string {
 }
 func ActionDone() string                 { return In(i18n.Locale()).ActionDone() }
 func (msgs Messages) ActionDone() string { return Catalog.Format(msgs.locale, "actionDone", nil) }
+
+func MarkdownLiveBold() string { return In(i18n.Locale()).MarkdownLiveBold() }
+func (msgs Messages) MarkdownLiveBold() string {
+	return Catalog.Format(msgs.locale, "markdownLiveBold", nil)
+}
+func MarkdownLiveItalic() string { return In(i18n.Locale()).MarkdownLiveItalic() }
+func (msgs Messages) MarkdownLiveItalic() string {
+	return Catalog.Format(msgs.locale, "markdownLiveItalic", nil)
+}
+func MarkdownLiveStrike() string { return In(i18n.Locale()).MarkdownLiveStrike() }
+func (msgs Messages) MarkdownLiveStrike() string {
+	return Catalog.Format(msgs.locale, "markdownLiveStrike", nil)
+}
+func MarkdownLiveCode() string { return In(i18n.Locale()).MarkdownLiveCode() }
+func (msgs Messages) MarkdownLiveCode() string {
+	return Catalog.Format(msgs.locale, "markdownLiveCode", nil)
+}
+func MarkdownLiveLink() string { return In(i18n.Locale()).MarkdownLiveLink() }
+func (msgs Messages) MarkdownLiveLink() string {
+	return Catalog.Format(msgs.locale, "markdownLiveLink", nil)
+}
+func MarkdownLiveHeading1() string { return In(i18n.Locale()).MarkdownLiveHeading1() }
+func (msgs Messages) MarkdownLiveHeading1() string {
+	return Catalog.Format(msgs.locale, "markdownLiveHeading1", nil)
+}
+func MarkdownLiveHeading2() string { return In(i18n.Locale()).MarkdownLiveHeading2() }
+func (msgs Messages) MarkdownLiveHeading2() string {
+	return Catalog.Format(msgs.locale, "markdownLiveHeading2", nil)
+}
+func MarkdownLiveBulletList() string { return In(i18n.Locale()).MarkdownLiveBulletList() }
+func (msgs Messages) MarkdownLiveBulletList() string {
+	return Catalog.Format(msgs.locale, "markdownLiveBulletList", nil)
+}
+func MarkdownLiveNumberedList() string { return In(i18n.Locale()).MarkdownLiveNumberedList() }
+func (msgs Messages) MarkdownLiveNumberedList() string {
+	return Catalog.Format(msgs.locale, "markdownLiveNumberedList", nil)
+}
+func MarkdownLiveTaskList() string { return In(i18n.Locale()).MarkdownLiveTaskList() }
+func (msgs Messages) MarkdownLiveTaskList() string {
+	return Catalog.Format(msgs.locale, "markdownLiveTaskList", nil)
+}
+func MarkdownLiveQuote() string { return In(i18n.Locale()).MarkdownLiveQuote() }
+func (msgs Messages) MarkdownLiveQuote() string {
+	return Catalog.Format(msgs.locale, "markdownLiveQuote", nil)
+}
+func MarkdownLiveCodeBlock() string { return In(i18n.Locale()).MarkdownLiveCodeBlock() }
+func (msgs Messages) MarkdownLiveCodeBlock() string {
+	return Catalog.Format(msgs.locale, "markdownLiveCodeBlock", nil)
+}
