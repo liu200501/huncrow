@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui/markdown/parser"
 
 	"github.com/Licoy/huncrow/internal/icons"
+	mdpkg "github.com/Licoy/huncrow/internal/markdown"
 	"github.com/Licoy/huncrow/internal/theme"
 	"github.com/Licoy/huncrow/locales"
 )
@@ -55,7 +56,6 @@ func (w *Workbench) syncLiveDraft(t *docTab) {
 // renderer; clicking a block edits its source in place, and task checkboxes
 // toggle straight back into the shared document.
 func (w *Workbench) markdownLivePane(c *ui.Context, p *theme.Palette, t *docTab) {
-	list := w.markdownOptions(p, t)
 	src := t.st.Buffer.String()
 	if t.liveActive && (t.liveStart < 0 || t.liveEnd < t.liveStart || t.liveEnd > len(src)) {
 		t.liveActive = false
@@ -109,7 +109,7 @@ func (w *Workbench) markdownLivePane(c *ui.Context, p *theme.Palette, t *docTab)
 					}
 					if t.liveActive && start < t.liveEnd && end > t.liveStart {
 						if !renderedActive {
-							w.markdownLiveActiveBlock(c, p, t, list)
+							w.markdownLiveActiveBlock(c, p, t)
 							renderedActive = true
 						}
 						i = b.Next
@@ -117,13 +117,10 @@ func (w *Workbench) markdownLivePane(c *ui.Context, p *theme.Palette, t *docTab)
 					}
 					seg := src[start:end]
 					baseLine := 1 + strings.Count(src[:start], "\n")
-					blockOpts := *list
-					blockOpts.Anchor = ""
-					blockOpts.AnchorBlock = nil
-					blockOpts.OnTask = func(line int, checked bool) {
+					blockOpts := w.markdownLiveOptions(p, t, func(line int, checked bool) {
 						w.applyMarkdownTask(t, baseLine+line-1, checked)
 						t.liveActive = false
-					}
+					})
 					idx := i
 					el := ui.Box(c.Key("md-live-block-"+strconv.Itoa(t.id)+"-"+strconv.Itoa(idx))).
 						Padding(theme.Space4, theme.Space8).Margin(0, -theme.Space8, 0, -theme.Space8).
@@ -135,23 +132,29 @@ func (w *Workbench) markdownLivePane(c *ui.Context, p *theme.Palette, t *docTab)
 						w.startLiveEdit(t, start, end)
 					})
 					el.Children(func() {
-						mygomd.View(c, seg, &blockOpts)
+						mygomd.View(c, seg, blockOpts)
 					})
 					i = b.Next
 				}
 				if t.liveActive && !renderedActive {
-					w.markdownLiveActiveBlock(c, p, t, list)
+					w.markdownLiveActiveBlock(c, p, t)
 				}
 			})
 		})
 	})
 }
 
-func (w *Workbench) markdownLiveActiveBlock(c *ui.Context, p *theme.Palette, t *docTab, list *mygomd.Options) {
-	blockOpts := *list
-	blockOpts.Anchor = ""
-	blockOpts.AnchorBlock = nil
-	blockOpts.OnTask = nil
+func (w *Workbench) markdownLiveOptions(p *theme.Palette, t *docTab, onTask func(int, bool)) *mygomd.Options {
+	opts := &mygomd.Options{}
+	w.populateMarkdownOptions(opts, p, t, 1, 0, mdpkg.HTMLAlignNone, 0, "")
+	opts.Anchor = ""
+	opts.AnchorBlock = nil
+	opts.OnTask = onTask
+	return opts
+}
+
+func (w *Workbench) markdownLiveActiveBlock(c *ui.Context, p *theme.Palette, t *docTab) {
+	blockOpts := w.markdownLiveOptions(p, t, nil)
 	ui.Column(c.Key("md-live-active-"+strconv.Itoa(t.id))).AlignItems(ui.Stretch).Gap(theme.Space8).
 		Padding(theme.Space10).Radius(theme.RadiusL).Background(p.Elev).
 		Border(theme.Hairline, p.Focus()).Children(func() {
@@ -167,7 +170,7 @@ func (w *Workbench) markdownLiveActiveBlock(c *ui.Context, p *theme.Palette, t *
 		})
 		// Rendered preview of the draft updates as the inline editor changes.
 		ui.Column(c).AlignItems(ui.Stretch).Children(func() {
-			mygomd.View(c, t.liveDraft, &blockOpts)
+			mygomd.View(c, t.liveDraft, blockOpts)
 		})
 		ta := ui.TextAreaBase(c.Key("md-live-input-"+strconv.Itoa(t.id)), &t.liveDraft).
 			Bind(&t.liveInput).FillWidth().MinWidth(0).Lines(3, 16).
