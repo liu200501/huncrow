@@ -41,9 +41,6 @@ func (w *Workbench) sortedRecentProjects(entries []session.RecentEntry) []sessio
 			an := strings.ToLower(projectBaseName(a.Path))
 			bn := strings.ToLower(projectBaseName(b.Path))
 			cmp = strings.Compare(an, bn)
-			if cmp == 0 {
-				cmp = strings.Compare(a.Path, b.Path)
-			}
 		} else {
 			am, bm := recentProjectModified(a), recentProjectModified(b)
 			switch {
@@ -51,8 +48,6 @@ func (w *Workbench) sortedRecentProjects(entries []session.RecentEntry) []sessio
 				cmp = -1
 			case am.After(bm):
 				cmp = 1
-			default:
-				cmp = strings.Compare(strings.ToLower(projectBaseName(a.Path)), strings.ToLower(projectBaseName(b.Path)))
 			}
 		}
 		if desc {

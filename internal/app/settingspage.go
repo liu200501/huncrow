@@ -785,7 +785,7 @@ func (w *Workbench) settingMatches(key string, matches func(...string) bool) boo
 // settingItem is a setting: its name, key and description, and the
 // control changing it, which applies at once.
 func (w *Workbench) settingItem(c *ui.Context, p *theme.Palette, k settings.KeyInfo) {
-	wide := strings.HasPrefix(k.Default, "[") || k.Key == "workbench.colorTheme" || k.Key == "lsp.servers" || k.Key == "format.formatters" || k.Key == "format.default" || k.Key == "ai.agents" || k.Key == "ai.providers" || k.Key == "ai.commitMessage" || k.Key == "git.commitMessagePrompt" || k.Key == "remote.ssh.hostAuth"
+	wide := strings.HasPrefix(k.Default, "[") || k.Key == "workbench.colorTheme" || k.Key == "markdown.openMode" || k.Key == "lsp.servers" || k.Key == "format.formatters" || k.Key == "format.default" || k.Key == "ai.agents" || k.Key == "ai.providers" || k.Key == "ai.commitMessage" || k.Key == "git.commitMessagePrompt" || k.Key == "remote.ssh.hostAuth"
 	item := ui.Column(c).Padding(theme.Space12, 0).Gap(theme.Space8).AlignItems(ui.Stretch).
 		BorderWidth(0, 0, theme.Hairline, 0).BorderColor(p.Line)
 	if w.page.revealKey == k.Key {
@@ -1094,7 +1094,7 @@ func (w *Workbench) settingControl(c *ui.Context, p *theme.Palette, k settings.K
 		return
 	}
 	if str := stringSetting(s, k.Key); str != nil {
-		if len(k.Enum) > 0 && len(k.Enum) <= 3 {
+		if len(k.Enum) > 0 && (len(k.Enum) <= 3 || k.Key == "markdown.openMode") {
 			sel := max(slices.Index(k.Enum, *str), 0)
 			var pills []Pill
 			for _, v := range k.Enum {
