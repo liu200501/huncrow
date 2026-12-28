@@ -87,7 +87,7 @@ func (w *Workbench) markdownLivePane(c *ui.Context, p *theme.Palette, t *docTab)
 				doc := parser.Parse(src)
 				if doc.Len() == 0 {
 					ui.Column(c.Key("md-live-empty")).AlignItems(ui.Center).Gap(theme.Space8).
-						Padding(theme.Space32, theme.Space12).Children(func() {
+						Padding(theme.Space24, theme.Space12).Children(func() {
 						ui.Icon(c, icons.LivePreview).FontSize(theme.RailIconLarge).TextColor(p.Text3)
 						ui.Text(c, locales.MarkdownLiveEmpty()).FontSize(theme.FontSmall).TextColor(p.Text3)
 					})
