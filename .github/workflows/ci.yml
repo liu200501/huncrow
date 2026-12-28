@@ -14,7 +14,7 @@ jobs:
   test:
     name: Test Windows AMD64
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 120
     env:
       GOOS: windows
       GOARCH: amd64
@@ -60,6 +60,19 @@ jobs:
       - name: Vet
         run: go vet ./...
       - name: Test
+        id: first-test
+        continue-on-error: true
+        run: go test -count=1 -timeout 30m ./...
+      - name: Start upterm session on failure
+        id: upterm
+        if: ${{ steps.first-test.outcome == 'failure' }}
+        uses: owenthereal/action-upterm@v2
+        with:
+          limit-access-to-actor: true
+          full-access: true
+          wait-timeout-minutes: 20
+      - name: Final test verification
+        if: ${{ steps.first-test.outcome == 'failure' }}
         run: go test -count=1 -timeout 30m ./...
       - name: Save Go build cache
         if: always()

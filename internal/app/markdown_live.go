@@ -166,7 +166,8 @@ func (w *Workbench) markdownLivePane(c *ui.Context, p *theme.Palette, t *docTab)
 					return
 				}
 				renderedActive := false
-				for i := 0; i < doc.Len(); {
+				// Block 0 is the parser's document root; start at its first child.
+				for i := 1; i < doc.Len(); {
 					b := doc.Block(i)
 					start, end := b.Start, b.End
 					if start < 0 {
