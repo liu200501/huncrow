@@ -220,7 +220,7 @@ func (s *liveRichState) toggleInline(format liveFormat) {
 	if s.readOnly {
 		return
 	}
-	if s.activeTable >= 0 {
+	if s.tableActive() {
 		return
 	}
 	p := s.doc.clampPos(s.caret)
@@ -331,8 +331,14 @@ func cellRunsText(runs []liveRun) string {
 	return b.String()
 }
 
+// tableActive reports whether a valid table cell is being edited. The zero
+// value of activeTable is 0, so bounds must be checked rather than only >= 0.
+func (s *liveRichState) tableActive() bool {
+	return s.activeTable >= 0 && s.activeTable < len(s.doc.Tables)
+}
+
 func (s *liveRichState) activeCellRuns() *[]liveRun {
-	if s.activeTable < 0 || s.activeTable >= len(s.doc.Tables) {
+	if !s.tableActive() {
 		return nil
 	}
 	t := &s.doc.Tables[s.activeTable]
@@ -508,7 +514,7 @@ func (s *liveRichState) applyBlockFormat(format liveFormat) {
 	}
 	// While a table cell is active, block-level formats must not mutate the
 	// table row or turn it into a list/heading/quote.
-	if s.activeTable >= 0 {
+	if s.tableActive() {
 		return
 	}
 	p := s.doc.clampPos(s.caret)
@@ -1704,7 +1710,7 @@ func (w *Workbench) handleLiveRichInput(c *ui.Context, p *theme.Palette, t *docT
 		if t.st.ReadOnly {
 			return true
 		}
-		if ed.activeTable >= 0 {
+		if ed.tableActive() {
 			ed.insertCellText(ev.Text)
 		} else {
 			ed.replaceSelectionText(ev.Text)
@@ -1804,7 +1810,7 @@ func (w *Workbench) handleLiveRichInput(c *ui.Context, p *theme.Palette, t *docT
 			if t.st.ReadOnly {
 				return true
 			}
-			if ed.activeTable >= 0 {
+			if ed.tableActive() {
 				ed.moveCell(0, 1)
 			} else {
 				ed.enterAtCaret()
@@ -1813,7 +1819,7 @@ func (w *Workbench) handleLiveRichInput(c *ui.Context, p *theme.Palette, t *docT
 			return true
 		case ui.KeyBackspace:
 			if !t.st.ReadOnly {
-				if ed.activeTable >= 0 {
+				if ed.tableActive() {
 					ed.deleteCellBackward()
 				} else {
 					ed.deleteBackward()
@@ -1823,7 +1829,7 @@ func (w *Workbench) handleLiveRichInput(c *ui.Context, p *theme.Palette, t *docT
 			return true
 		case ui.KeyDelete:
 			if !t.st.ReadOnly {
-				if ed.activeTable >= 0 {
+				if ed.tableActive() {
 					ed.deleteCellForward()
 				} else {
 					ed.deleteForward()
@@ -1835,7 +1841,7 @@ func (w *Workbench) handleLiveRichInput(c *ui.Context, p *theme.Palette, t *docT
 			if t.st.ReadOnly {
 				return true
 			}
-			if ed.activeTable >= 0 {
+			if ed.tableActive() {
 				if shift {
 					ed.moveCell(-1, 0)
 				} else {
@@ -1849,7 +1855,7 @@ func (w *Workbench) handleLiveRichInput(c *ui.Context, p *theme.Palette, t *docT
 			invalidate()
 			return true
 		case ui.KeyLeft:
-			if ed.activeTable >= 0 {
+			if ed.tableActive() {
 				ed.cellMoveHorizontal(-1)
 			} else {
 				ed.moveHorizontal(-1, keep)
@@ -1857,7 +1863,7 @@ func (w *Workbench) handleLiveRichInput(c *ui.Context, p *theme.Palette, t *docT
 			invalidate()
 			return true
 		case ui.KeyRight:
-			if ed.activeTable >= 0 {
+			if ed.tableActive() {
 				ed.cellMoveHorizontal(1)
 			} else {
 				ed.moveHorizontal(1, keep)
@@ -1865,7 +1871,7 @@ func (w *Workbench) handleLiveRichInput(c *ui.Context, p *theme.Palette, t *docT
 			invalidate()
 			return true
 		case ui.KeyUp:
-			if ed.activeTable >= 0 {
+			if ed.tableActive() {
 				ed.cellMoveVertical(-1)
 			} else {
 				ed.moveVertical(-1, keep)
@@ -1873,7 +1879,7 @@ func (w *Workbench) handleLiveRichInput(c *ui.Context, p *theme.Palette, t *docT
 			invalidate()
 			return true
 		case ui.KeyDown:
-			if ed.activeTable >= 0 {
+			if ed.tableActive() {
 				ed.cellMoveVertical(1)
 			} else {
 				ed.moveVertical(1, keep)
@@ -1881,7 +1887,7 @@ func (w *Workbench) handleLiveRichInput(c *ui.Context, p *theme.Palette, t *docT
 			invalidate()
 			return true
 		case ui.KeyHome:
-			if ed.activeTable >= 0 {
+			if ed.tableActive() {
 				ed.cellHome()
 				invalidate()
 			} else if len(ed.doc.Lines) > 0 {
@@ -1891,7 +1897,7 @@ func (w *Workbench) handleLiveRichInput(c *ui.Context, p *theme.Palette, t *docT
 			}
 			return true
 		case ui.KeyEnd:
-			if ed.activeTable >= 0 {
+			if ed.tableActive() {
 				ed.cellEnd()
 				invalidate()
 			} else if len(ed.doc.Lines) > 0 {

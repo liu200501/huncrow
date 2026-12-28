@@ -471,6 +471,9 @@ func (d *liveRichDoc) convertBlock(b mdpkg.Block, qd, depth int, ctx listContext
 		lines := splitRunsLines(parsedRuns(b.Inlines, liveRunStyle{}), lvPlain)
 		for li, ln := range lines {
 			ln.Block = lvBlockPara
+			if qd > 0 && !ctx.active() {
+				ln.Block = lvBlockQuote
+			}
 			ln.QuoteDepth = qd
 			ln.BlockID = bid
 			if ctx.active() {

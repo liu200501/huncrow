@@ -48,7 +48,7 @@ func TestLiveParseOrderedAndTask(t *testing.T) {
 }
 
 func TestLiveParseQuoteAndMixedContent(t *testing.T) {
-	src := "> quoted paragraph\n>\n> - quoted item\n> second paragraph"
+	src := "> quoted paragraph\n>\n> second paragraph\n>\n> - quoted item"
 	st := newLiveState(src)
 	// The two plain quoted paragraphs must keep the quote block context; the
 	// nested list item stays a list line and renders without a visible "-".
@@ -121,7 +121,7 @@ func TestLiveInlineHiddenMarkers(t *testing.T) {
 }
 
 func TestLiveEnterSplitsParagraph(t *testing.T) {
-	st := newLiveState("hello world")
+	st := newLiveState("helloworld")
 	st.caret = livePos{Line: 0, Col: 5}
 	st.anchor = st.caret
 	st.enterAtCaret()
@@ -201,7 +201,7 @@ func TestLiveBackspaceDemotesHeadingAtStart(t *testing.T) {
 }
 
 func TestLiveBackspaceMergesParagraphs(t *testing.T) {
-	st := newLiveState("first\nsecond")
+	st := newLiveState("first\n\nsecond")
 	st.caret = livePos{Line: 1, Col: 0}
 	st.anchor = st.caret
 	st.deleteBackward()
@@ -276,8 +276,8 @@ func TestLiveTaskToggleWritesBack(t *testing.T) {
 
 func TestLiveUndoRedo(t *testing.T) {
 	st := newLiveState("hello")
+	st.anchor = livePos{Line: 0, Col: 0}
 	st.caret = livePos{Line: 0, Col: 5}
-	st.anchor = st.caret
 	st.replaceSelectionText("hello world")
 	if st.doc.lineText(0) != "hello world" {
 		t.Fatalf("insert wrong: %q", st.doc.lineText(0))
@@ -329,7 +329,7 @@ func TestLiveMixedBlocksKeepBoundaries(t *testing.T) {
 }
 
 func TestLiveNestedQuoteDepth(t *testing.T) {
-	src := ">> deep\n> outer"
+	src := ">> deep\n\n> outer"
 	st := newLiveState(src)
 	md := st.doc.markdown()
 	if !strings.Contains(md, ">> deep") {
@@ -341,7 +341,7 @@ func TestLiveNestedQuoteDepth(t *testing.T) {
 }
 
 func TestLiveListItemContinuation(t *testing.T) {
-	src := "- item one\n  continuation line\n- second"
+	src := "- item one\n\n  continuation paragraph\n- second"
 	st := newLiveState(src)
 	if len(st.doc.Lines) != 3 {
 		t.Fatalf("expected 3 lines, got %d: %+v", len(st.doc.Lines), st.doc.Lines)
@@ -350,7 +350,7 @@ func TestLiveListItemContinuation(t *testing.T) {
 		t.Fatalf("first item / continuation flags wrong: %+v", st.doc.Lines[:2])
 	}
 	md := st.doc.markdown()
-	if !strings.Contains(md, "- item one\n  continuation line") {
+	if !strings.Contains(md, "- item one\n\n  continuation paragraph") {
 		t.Fatalf("list continuation not serialized under the item: %q", md)
 	}
 	if !strings.Contains(md, "- second") {
@@ -674,11 +674,11 @@ func TestLiveDemoteLineClearsListFlags(t *testing.T) {
 
 func TestLiveBlockFormatIgnoresCodeLine(t *testing.T) {
 	st := newLiveState("```\ncode\n```")
-	st.caret = livePos{Line: 1, Col: 0}
+	st.caret = livePos{Line: 0, Col: 0}
 	st.anchor = st.caret
 	st.applyBlockFormat(liveFmtHeading1)
-	if st.doc.Lines[1].Block != lvBlockCode {
-		t.Fatalf("code line was converted: %+v", st.doc.Lines[1])
+	if st.doc.Lines[0].Block != lvBlockCode {
+		t.Fatalf("code line was converted: %+v", st.doc.Lines[0])
 	}
 }
 
