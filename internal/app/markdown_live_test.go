@@ -59,7 +59,11 @@ func TestApplyLiveFormatBlocks(t *testing.T) {
 		{"code block unwrap", "```\nfoo\n```", liveFmtCodeBlock, "foo"},
 	}
 	for _, tc := range cases {
-		got, _, _ := applyLiveFormat(tc.src, 0, 0, tc.format)
+		end := 0
+		if tc.name == "bullet lines" {
+			end = len([]rune(tc.src))
+		}
+		got, _, _ := applyLiveFormat(tc.src, 0, end, tc.format)
 		if got != tc.want {
 			t.Errorf("%s: applyLiveFormat(%q) = %q; want %q", tc.name, tc.src, got, tc.want)
 		}
@@ -122,19 +126,37 @@ func TestMarkdownLivePreviewClickEditToolbarAndTask(t *testing.T) {
 		t.Fatalf("click Done: %v", err)
 	}
 	tt.Frame()
+	tt.Frame()
 	if tab.liveActive {
 		t.Fatal("Done did not close inline editing")
 	}
 	if !strings.Contains(tab.st.Buffer.String(), "**") {
 		t.Fatalf("edited text lost after leaving live editor: %q", tab.st.Buffer.String())
 	}
+}
+
+func TestMarkdownLivePreviewTaskToggle(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "README.md")
+	tab := makeEditorTab(1, path, "- [ ] task\n")
+	tab.mdMode = mdModeLive
+
+	w := New(Options{SkipOnboarding: true})
+	t.Cleanup(w.shutdown)
+	w.tabs = []*docTab{tab}
+	w.active = tab.id
+	w.groupActive[0] = tab.id
+
+	tt := ui.NewTester(w.View, 900, 600)
+	tt.Frame()
+	tt.Frame()
 
 	// Task checkbox toggles straight back to the shared buffer.
 	cb, ok := tt.AccessByRole(ui.RoleCheckBox, "task")
 	if !ok {
-		t.Fatal("task checkbox missing in live preview")
+		t.Fatalf("task checkbox missing in live preview: buffer=%q texts=%q", tab.st.Buffer.String(), tt.Texts())
 	}
 	tt.ClickAt(cb.Bounds.X+cb.Bounds.W/2, cb.Bounds.Y+cb.Bounds.H/2)
+	tt.Frame()
 	tt.Frame()
 	if !strings.Contains(tab.st.Buffer.String(), "- [x] task") {
 		t.Fatalf("task checkbox did not update buffer: %q", tab.st.Buffer.String())
