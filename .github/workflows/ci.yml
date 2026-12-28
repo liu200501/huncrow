@@ -26,7 +26,8 @@ jobs:
           go-version-file: go.mod
           cache: false
       - name: Restore Go build cache
-        uses: actions/cache@v6
+        id: cache
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~\AppData\Local\go-build
@@ -35,7 +36,6 @@ jobs:
           key: go-windows-amd64-${{ hashFiles('go.sum') }}
           restore-keys: |
             go-windows-amd64-
-          save-always: true
       - name: Check formatting
         shell: pwsh
         run: |
@@ -61,3 +61,13 @@ jobs:
         run: go vet ./...
       - name: Test
         run: go test -count=1 -timeout 30m ./...
+      - name: Save Go build cache
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~\AppData\Local\go-build
+            ~\go\pkg\mod
+            ~\AppData\Local\mygo
+          key: go-windows-amd64-${{ hashFiles('go.sum') }}

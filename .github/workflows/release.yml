@@ -37,7 +37,8 @@ jobs:
           go-version-file: go.mod
           cache: false
       - name: Restore Go build cache
-        uses: actions/cache@v6
+        id: cache
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~\AppData\Local\go-build
@@ -46,7 +47,6 @@ jobs:
           key: go-windows-amd64-${{ hashFiles('go.sum') }}
           restore-keys: |
             go-windows-amd64-
-          save-always: true
       - name: Use the unpadded Windows icon
         shell: pwsh
         run: Copy-Item -LiteralPath internal/icons/logo.png -Destination resources/icon.png -Force
@@ -105,3 +105,13 @@ jobs:
           gh release delete "$tag" --yes --cleanup-tag >/dev/null 2>&1 || true
           git push origin ":refs/tags/$tag" >/dev/null 2>&1 || true
           gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "$title" --notes-file "$notes" --latest
+      - name: Save Go build cache
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~\AppData\Local\go-build
+            ~\go\pkg\mod
+            ~\AppData\Local\mygo
+          key: go-windows-amd64-${{ hashFiles('go.sum') }}
